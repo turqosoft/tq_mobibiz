@@ -17,7 +17,7 @@ class SalesQuotationPageState extends State<SalesQuotationPage>
     with SingleTickerProviderStateMixin {
   late TabController tabController;
   bool _showSaveIcon = true; // 👈 Initially true for first tab
-
+  bool _isSubmitting = false;
   @override
   void initState() {
     super.initState();
@@ -46,10 +46,17 @@ class SalesQuotationPageState extends State<SalesQuotationPage>
   }
 
   Future<void> _submitQuotation() async {
-    await createQuotationTabKey.currentState?.submitQuotation();
-    await quotationListTabKey.currentState?.refreshQuotationList();
+    if (_isSubmitting) return; // ✅ prevent double tap
+    setState(() => _isSubmitting = true);
 
-    setState(() {});   // 👈 rebuild AFTER API finishes
+    try {
+      await createQuotationTabKey.currentState?.submitQuotation();
+      await quotationListTabKey.currentState?.refreshQuotationList();
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+
+    setState(() {});
   }
 
   final GlobalKey<QuotationListTabState> quotationListTabKey =
@@ -122,7 +129,20 @@ class SalesQuotationPageState extends State<SalesQuotationPage>
                   setState(() {});           // 👈 rebuild appbar
                 },
               ),
-            IconButton(
+// ✅ Replace the IconButton with this:
+            _isSubmitting
+                ? const Padding(
+              padding: EdgeInsets.all(12),
+              child: SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              ),
+            )
+                : IconButton(
               icon: const Icon(Icons.save, color: Colors.white),
               tooltip: "Save Quotation",
               onPressed: _submitQuotation,

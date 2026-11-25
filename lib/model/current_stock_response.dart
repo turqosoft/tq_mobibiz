@@ -33,7 +33,7 @@ class Message {
   String? itemName;
   int? disableQuickEntry;
   double? reservedStock;
-
+  double? transitQty;
   Message(
       {this.itemCode,
       this.warehouse,
@@ -45,7 +45,9 @@ class Message {
       this.valuationRate,
       this.itemName,
       this.disableQuickEntry,
-      this.reservedStock});
+      this.reservedStock,
+        this.transitQty,
+      });
 
   Message.fromJson(Map<String, dynamic> json) {
     itemCode = json['item_code'];
@@ -59,6 +61,7 @@ class Message {
     itemName = json['item_name'];
     disableQuickEntry = json['disable_quick_entry'];
     reservedStock = json['reserved_stock'];
+    transitQty = (json['transit_qty'] ?? 0).toDouble();
   }
 
   Map<String, dynamic> toJson() {
@@ -74,6 +77,7 @@ class Message {
     data['item_name'] = this.itemName;
     data['disable_quick_entry'] = this.disableQuickEntry;
     data['reserved_stock'] = this.reservedStock;
+    data['transit_qty'] = this.transitQty;
     return data;
   }
 }

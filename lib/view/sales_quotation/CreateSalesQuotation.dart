@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import 'package:sales_ordering_app/provider/provider.dart';
-import 'package:sales_ordering_app/utils/app_colors.dart';
+import 'package:mobibiz/provider/provider.dart';
+import 'package:mobibiz/utils/app_colors.dart';
 import '../../model/customer_list_model.dart';
 
 class CreateQuotationTab extends StatefulWidget {
@@ -15,6 +15,7 @@ class CreateQuotationTab extends StatefulWidget {
 
 class CreateQuotationTabState extends State<CreateQuotationTab> with AutomaticKeepAliveClientMixin {
   @override
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   bool get wantKeepAlive => true;
   final _formKey = GlobalKey<FormState>();
   final TextEditingController _customerSearchController = TextEditingController();
@@ -47,8 +48,8 @@ class CreateQuotationTabState extends State<CreateQuotationTab> with AutomaticKe
   bool get isEditMode => _isEditMode;
   String? get quotationName => existingQuotationName;
   bool isUpdating = false;
-
-
+  bool _isItemTapInProgress = false;
+  bool _isEditDialogShowing = false;
 
 
   @override
@@ -169,6 +170,124 @@ _hideOverlay();
   }
 
 
+  // Future<void> submitQuotation() async {
+  //   final provider = Provider.of<SalesOrderProvider>(context, listen: false);
+  //
+  //   if (_formKey.currentState == null || !_formKey.currentState!.validate()) return;
+  //
+  //   if (transactionDate == null || validTill == null) {
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       const SnackBar(content: Text('Select both dates')),
+  //     );
+  //     return;
+  //   }
+  //
+  //   if (_searchCustomerName == null || _searchCustomerName!.isEmpty) {
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       const SnackBar(content: Text('Please select a customer')),
+  //     );
+  //     return;
+  //   }
+  //
+  //   if (provider.customerDetail == null) {
+  //     await provider.fetchCustomerDetailss(_searchCustomerName!, context);
+  //   }
+  //
+  //   final itemsList = provider.itemsList;
+  //   if (itemsList.isEmpty) {
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       const SnackBar(content: Text('Please add at least one item')),
+  //     );
+  //     return;
+  //   }
+  //
+  //   final quotationItems = itemsList.map((item) {
+  //     return {
+  //       "item_code": item.itemCode ?? "",
+  //       "item_name": item.name ?? "",
+  //       "qty": item.quantity ?? 1,
+  //       "price_list_rate": item.priceListRate ?? 0.0,
+  //       "rate": item.rate,
+  //       "discount_percentage": item.discountPercentage ?? 0.0,
+  //     };
+  //   }).toList();
+  //   debugPrint("📦 Quotation Items Sent To API: $quotationItems");
+  //   final fetchedItemDetails = <Map<String, dynamic>>[];
+  //   for (final item in itemsList) {
+  //     final details = await provider.fetchItemDetail(
+  //       context: context,
+  //       itemCode: item.itemCode ?? '',
+  //       currency: provider.customerDetail?["customer_currency"] ?? "INR",
+  //       quantity: item.quantity ?? 1.0,
+  //       customerName: _searchCustomerName!,
+  //     );
+  //     if (details != null && details["message"] != null) {
+  //       fetchedItemDetails.add(details["message"]);
+  //     }
+  //   }
+  //
+  //   bool success = false;
+  //
+  //   if (_isEditMode && existingQuotationName != null) {
+  //     isUpdating = true;
+  //     // ✅ UPDATE existing quotation
+  //     success = await provider.updateQuotation(
+  //       quotationName: existingQuotationName!,
+  //       partyName: _searchCustomerName!,
+  //       transactionDate: DateFormat('yyyy-MM-dd').format(transactionDate!),
+  //       validTill: DateFormat('yyyy-MM-dd').format(validTill!),
+  //       items: quotationItems,
+  //       context: context,
+  //       customerDetails: provider.customerDetail!,
+  //       itemDetails: fetchedItemDetails,
+  //     );
+  //   } else {
+  //     // ✅ CREATE new quotation
+  //     final res = await provider.createQuotationWithDetails(
+  //       partyName: _searchCustomerName!,
+  //       transactionDate: DateFormat('yyyy-MM-dd').format(transactionDate!),
+  //       validTill: DateFormat('yyyy-MM-dd').format(validTill!),
+  //       items: quotationItems,
+  //       context: context,
+  //       customerDetails: provider.customerDetail!,
+  //       itemDetails: fetchedItemDetails,
+  //     );
+  //     if (res?.data?.name != null) {
+  //       setState(() {
+  //         existingQuotationName = res!.data!.name;
+  //         _isEditMode = true;
+  //         _isFormDirty = false;
+  //       });
+  //       success = true;
+  //     } else {
+  //       success = false;
+  //     }
+  //     // success = res != null;
+  //   }
+  //
+  //   if (!mounted) return;
+  //
+  //   if (success) {
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       SnackBar(
+  //         content: Text(isUpdating
+  //             ? 'Quotation updated successfully!'
+  //             : 'Quotation created successfully!'),
+  //
+  //       ),
+  //     );
+  //     FocusScope.of(context).unfocus();
+  //
+  //     setState(() {
+  //       _isFormDirty = false; // mark clean
+  //     });
+  //
+  //   } else {
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       SnackBar(content: Text('Error: ${provider.errorMessage ?? 'Failed'}')),
+  //     );
+  //   }
+  // }
   Future<void> submitQuotation() async {
     final provider = Provider.of<SalesOrderProvider>(context, listen: false);
 
@@ -188,10 +307,6 @@ _hideOverlay();
       return;
     }
 
-    if (provider.customerDetail == null) {
-      await provider.fetchCustomerDetailss(_searchCustomerName!, context);
-    }
-
     final itemsList = provider.itemsList;
     if (itemsList.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -201,55 +316,67 @@ _hideOverlay();
     }
 
     final quotationItems = itemsList.map((item) {
+      final discount = item.discountPercentage ?? 0.0;
       return {
         "item_code": item.itemCode ?? "",
-        "item_name": item.name ?? "",
         "qty": item.quantity ?? 1,
-        "price_list_rate": item.priceListRate ?? 0.0,
         "rate": item.rate,
-        "discount_percentage": item.discountPercentage ?? 0.0,
+        if (discount > 0) "discount_percentage": discount,
       };
     }).toList();
     debugPrint("📦 Quotation Items Sent To API: $quotationItems");
-    final fetchedItemDetails = <Map<String, dynamic>>[];
-    for (final item in itemsList) {
-      final details = await provider.fetchItemDetail(
-        context: context,
-        itemCode: item.itemCode ?? '',
-        currency: provider.customerDetail?["customer_currency"] ?? "INR",
-        quantity: item.quantity ?? 1.0,
-        customerName: _searchCustomerName!,
-      );
-      if (details != null && details["message"] != null) {
-        fetchedItemDetails.add(details["message"]);
-      }
-    }
 
     bool success = false;
 
     if (_isEditMode && existingQuotationName != null) {
       isUpdating = true;
-      // ✅ UPDATE existing quotation
+      // ✅ UPDATE existing quotation — still needs customer/item details
+      if (provider.customerDetail == null) {
+        await provider.fetchCustomerDetailss(_searchCustomerName!, context);
+      }
+      final fetchedItemDetails = <Map<String, dynamic>>[];
+      for (final item in itemsList) {
+        final details = await provider.fetchItemDetail(
+          context: context,
+          itemCode: item.itemCode ?? '',
+          currency: provider.customerDetail?["customer_currency"] ?? "INR",
+          quantity: item.quantity ?? 1.0,
+          customerName: _searchCustomerName!,
+        );
+        if (details != null && details["message"] != null) {
+          fetchedItemDetails.add(details["message"]);
+        }
+      }
+
+      final detailedQuotationItems = itemsList.map((item) {
+        return {
+          "item_code": item.itemCode ?? "",
+          "item_name": item.name ?? "",
+          "qty": item.quantity ?? 1,
+          "price_list_rate": item.priceListRate ?? 0.0,
+          "rate": item.rate,
+          "discount_percentage": item.discountPercentage ?? 0.0,
+        };
+      }).toList();
+
       success = await provider.updateQuotation(
         quotationName: existingQuotationName!,
         partyName: _searchCustomerName!,
         transactionDate: DateFormat('yyyy-MM-dd').format(transactionDate!),
         validTill: DateFormat('yyyy-MM-dd').format(validTill!),
-        items: quotationItems,
+        items: detailedQuotationItems,
         context: context,
         customerDetails: provider.customerDetail!,
         itemDetails: fetchedItemDetails,
       );
     } else {
-      // ✅ CREATE new quotation
+      // ✅ CREATE new quotation — one call, server resolves everything
       final res = await provider.createQuotationWithDetails(
         partyName: _searchCustomerName!,
         transactionDate: DateFormat('yyyy-MM-dd').format(transactionDate!),
         validTill: DateFormat('yyyy-MM-dd').format(validTill!),
         items: quotationItems,
         context: context,
-        customerDetails: provider.customerDetail!,
-        itemDetails: fetchedItemDetails,
       );
       if (res?.data?.name != null) {
         setState(() {
@@ -261,7 +388,6 @@ _hideOverlay();
       } else {
         success = false;
       }
-      // success = res != null;
     }
 
     if (!mounted) return;
@@ -272,22 +398,18 @@ _hideOverlay();
           content: Text(isUpdating
               ? 'Quotation updated successfully!'
               : 'Quotation created successfully!'),
-
         ),
       );
       FocusScope.of(context).unfocus();
-
       setState(() {
-        _isFormDirty = false; // mark clean
+        _isFormDirty = false;
       });
-
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Error: ${provider.errorMessage ?? 'Failed'}')),
       );
     }
   }
-
 
   void _showAddItemDialog({
     required String itemName,
@@ -330,7 +452,10 @@ _hideOverlay();
 
   void _showEditDialog(BuildContext context, int index,
       SalesOrderProvider provider, final VoidCallback onCancel) async {
+if (_isEditDialogShowing) return;
+_isEditDialogShowing = true;
 
+try {
     final item = provider.itemsList[index];
 
     /// 🔥 Fetch full details (IMPORTANT)
@@ -341,7 +466,7 @@ _hideOverlay();
       quantity: item.quantity,
       customerName: _selectedCustomer ?? '',
     );
-
+if (!mounted) return;
     final message = details?["message"];
 
     final lastPurchaseRate =
@@ -354,6 +479,7 @@ _hideOverlay();
         : (message?["uom"] ?? message?["stock_uom"] ?? '');
     // ✅ Fetch available qty for this item
     final qtyMap = await provider.fetchItemActualQty(item.itemCode);  // or your API service call
+if (!mounted) return;
     final actualQty = qtyMap['${item.itemCode}__actual'] ?? 0.0;
     final reservedQty = qtyMap['${item.itemCode}__reserved'] ?? 0.0;
     final availableQty = actualQty - reservedQty;
@@ -380,6 +506,15 @@ _hideOverlay();
         },
       ),
     );
+} finally {
+  // ✅ Always reset, whether dialog closed normally, cancelled, or an
+  // exception/early-return happened above
+  if (mounted) {
+    _isEditDialogShowing = false;
+  } else {
+    _isEditDialogShowing = false; // reset regardless — no setState needed since we're not rebuilding UI off this flag
+  }
+}
   }
 
   void prefillQuotationForm(Map<String, dynamic> data) {
@@ -470,32 +605,9 @@ _hideOverlay();
                         style: const TextStyle(fontWeight: FontWeight.bold)),
                     subtitle: Text(item.itemCode ?? '',
                         style: const TextStyle(color: Colors.grey)),
-                    // trailing: Container(
-                    //   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    //   decoration: BoxDecoration(
-                    //     color: (item.actualQty ?? 0) > 0
-                    //         ? Colors.green.shade50
-                    //         : Colors.red.shade50,
-                    //     borderRadius: BorderRadius.circular(12),
-                    //     border: Border.all(
-                    //       color: (item.actualQty ?? 0) > 0
-                    //           ? Colors.green.shade300
-                    //           : Colors.red.shade300,
-                    //     ),
-                    //   ),
-                    //   child: Text(
-                    //     'Qty: ${(item.actualQty ?? 0).toStringAsFixed(0)}',
-                    //     style: TextStyle(
-                    //       fontSize: 11,
-                    //       fontWeight: FontWeight.w600,
-                    //       color: (item.actualQty ?? 0) > 0
-                    //           ? Colors.green.shade700
-                    //           : Colors.red.shade700,
-                    //     ),
-                    //   ),
-                    // ),
-                    trailing: Builder(
-                      builder: (context) {
+                    trailing: Consumer<SalesOrderProvider>(
+                      builder: (context, provider, _) {
+                        if (!provider.showStockQty) return const SizedBox.shrink();
                         final actual = item.actualQty ?? 0;
                         final reserved = item.reservedQty ?? 0;
                         final available = actual - reserved;
@@ -544,78 +656,167 @@ _hideOverlay();
                         );
                       },
                     ),
+                    // onTap: () async {
+                    //   _hideOverlay();
+                    //   Provider.of<SalesOrderProvider>(context, listen: false).clearItemSearch(); // ✅ add this
+                    //
+                    //   final quotationProvider =
+                    //   Provider.of<SalesOrderProvider>(context, listen: false);
+                    //
+                    //   if (quotationProvider.allowMultipleItems == 0) {
+                    //     bool alreadyExists = quotationProvider.itemsList.any(
+                    //           (i) => i.itemCode == item.itemCode,
+                    //     );
+                    //     if (alreadyExists) {
+                    //       Fluttertoast.showToast(
+                    //         msg: "This item is already added and duplicates are not allowed.",
+                    //         toastLength: Toast.LENGTH_SHORT,
+                    //         gravity: ToastGravity.BOTTOM,
+                    //       );
+                    //       return;
+                    //     }
+                    //   }
+                    //
+                    //   setState(() {
+                    //     _selectedItem = item.itemName;
+                    //     _itemSelected = true;
+                    //   });
+                    //
+                    //   try {
+                    //     final itemDetails = await quotationProvider.fetchItemDetail(
+                    //       context: context,
+                    //       itemCode: item.itemCode ?? '',
+                    //       currency: _currency ?? '',
+                    //       quantity: 1.0,
+                    //       customerName: _selectedCustomer ?? '',
+                    //     );
+                    //
+                    //     if (itemDetails != null && itemDetails['message'] != null) {
+                    //       final fetchedRate = itemDetails['message']['rate'] ?? 0.0;
+                    //       final fetchedPriceListRate =
+                    //           itemDetails['message']['price_list_rate'] ?? 0.0;
+                    //       final fetchedDiscountPercentage =
+                    //           itemDetails['message']['discount_percentage'] ?? 0.0;
+                    //       final message = itemDetails["message"];
+                    //       final lastPurchaseRate =
+                    //           itemDetails['message']['last_purchase_rate'] ?? 0.0;
+                    //
+                    //       _showAddItemDialog(
+                    //         itemName: item.itemName ?? "",
+                    //         itemCode: item.itemCode ?? "",
+                    //         rate: fetchedPriceListRate,
+                    //         quantity: 1,
+                    //         priceListRate: fetchedPriceListRate,
+                    //         discountPercentage: fetchedDiscountPercentage,
+                    //         itemTaxTemplate: message["item_tax_template"] ?? "",
+                    //         lastPurchaseRate: lastPurchaseRate,
+                    //         uom: message["uom"] ?? "",
+                    //         availableQty: (item.actualQty ?? 0) - (item.reservedQty ?? 0),
+                    //       );
+                    //     } else {
+                    //       Fluttertoast.showToast(msg: "Select Customer first");
+                    //     }
+                    //   } catch (e) {
+                    //     Fluttertoast.showToast(msg: "Error fetching item details: $e");
+                    //   }
+                    //
+                    //   setState(() {
+                    //     _itemSearchController.clear();
+                    //     _itemSelected = false;
+                    //     _selectedItem = null;
+                    //   });
+                    //
+                    //   await Future.delayed(const Duration(milliseconds: 200));
+                    //   _itemSearchFocusNode.requestFocus();
+                    // },
                     onTap: () async {
-                      _hideOverlay();
+                      if (_isItemTapInProgress) return;
+                      setState(() => _isItemTapInProgress = true);
 
-                      final quotationProvider =
-                      Provider.of<SalesOrderProvider>(context, listen: false);
-
-                      if (quotationProvider.allowMultipleItems == 0) {
-                        bool alreadyExists = quotationProvider.itemsList.any(
-                              (i) => i.itemCode == item.itemCode,
-                        );
-                        if (alreadyExists) {
-                          Fluttertoast.showToast(
-                            msg: "This item is already added and duplicates are not allowed.",
-                            toastLength: Toast.LENGTH_SHORT,
-                            gravity: ToastGravity.BOTTOM,
-                          );
-                          return;
-                        }
-                      }
-
-                      setState(() {
-                        _selectedItem = item.itemName;
-                        _itemSelected = true;
-                      });
+                      // ✅ Capture everything from overlay context BEFORE hiding it
+                      final provider = Provider.of<SalesOrderProvider>(context, listen: false);
+                      final navigator = Navigator.of(context);
+                      final tapContext = context; // still valid at this point
 
                       try {
-                        final itemDetails = await quotationProvider.fetchItemDetail(
-                          context: context,
+                        // ✅ Hide overlay and clear search IMMEDIATELY
+                        _hideOverlay();
+                        _itemSearchController.clear();
+                        provider.clearItemSearch();
+
+                        // ✅ Dismiss keyboard
+                        _itemSearchFocusNode.unfocus();
+                        FocusScope.of(tapContext).unfocus();
+                        await Future.delayed(const Duration(milliseconds: 300));
+
+                        if (!mounted) return;
+
+                        setState(() {
+                          _itemSelected = false;
+                          _selectedItem = item.itemName;
+                        });
+
+                        if (provider.allowMultipleItems == 0) {
+                          final alreadyExists = provider.itemsList
+                              .any((i) => i.itemCode == item.itemCode);
+                          if (alreadyExists) {
+                            Fluttertoast.showToast(
+                              msg: "This item is already added and duplicates are not allowed.",
+                              toastLength: Toast.LENGTH_SHORT,
+                              gravity: ToastGravity.BOTTOM,
+                            );
+                            return;
+                          }
+                        }
+                        FocusManager.instance.primaryFocus?.unfocus();
+                        await Future.delayed(const Duration(milliseconds: 100));
+                        // ✅ Use the main scaffold context for dialogs, not the overlay context
+                        final scaffoldContext = _scaffoldKey.currentContext;
+                        if (scaffoldContext == null || !mounted) return;
+
+                        showDialog(
+                          context: scaffoldContext,
+                          barrierDismissible: false,
+                          builder: (_) => const Center(child: CircularProgressIndicator()),
+                        );
+
+                        final itemDetails = await provider.fetchItemDetail(
+                          context: scaffoldContext,
                           itemCode: item.itemCode ?? '',
                           currency: _currency ?? '',
                           quantity: 1.0,
                           customerName: _selectedCustomer ?? '',
                         );
 
+                        if (mounted && navigator.canPop()) navigator.pop();
+                        if (!mounted) return;
+
                         if (itemDetails != null && itemDetails['message'] != null) {
-                          final fetchedRate = itemDetails['message']['rate'] ?? 0.0;
-                          final fetchedPriceListRate =
-                              itemDetails['message']['price_list_rate'] ?? 0.0;
-                          final fetchedDiscountPercentage =
-                              itemDetails['message']['discount_percentage'] ?? 0.0;
-                          final message = itemDetails["message"];
-                          final lastPurchaseRate =
-                              itemDetails['message']['last_purchase_rate'] ?? 0.0;
+                          final message = itemDetails['message'];
+                          final actual = item.actualQty ?? 0;
+                          final reserved = item.reservedQty ?? 0;
 
                           _showAddItemDialog(
-                            itemName: item.itemName ?? "",
-                            itemCode: item.itemCode ?? "",
-                            rate: fetchedPriceListRate,
+                            itemName: item.itemName ?? '',
+                            itemCode: item.itemCode ?? '',
+                            rate: message['price_list_rate'] ?? 0.0,
                             quantity: 1,
-                            priceListRate: fetchedPriceListRate,
-                            discountPercentage: fetchedDiscountPercentage,
-                            itemTaxTemplate: message["item_tax_template"] ?? "",
-                            lastPurchaseRate: lastPurchaseRate,
-                            uom: message["uom"] ?? "",   // 👇 new
-                            availableQty: (item.actualQty ?? 0) - (item.reservedQty ?? 0),
-
+                            priceListRate: message['price_list_rate'] ?? 0.0,
+                            discountPercentage: message['discount_percentage'] ?? 0.0,
+                            itemTaxTemplate: message['item_tax_template'] ?? '',
+                            lastPurchaseRate: message['last_purchase_rate'] ?? 0.0,
+                            uom: message['uom'] ?? '',
+                            availableQty: actual - reserved,
                           );
                         } else {
                           Fluttertoast.showToast(msg: "Select Customer first");
                         }
                       } catch (e) {
+                        if (mounted && navigator.canPop()) navigator.pop();
                         Fluttertoast.showToast(msg: "Error fetching item details: $e");
+                      } finally {
+                        if (mounted) setState(() => _isItemTapInProgress = false);
                       }
-
-                      setState(() {
-                        _itemSearchController.clear();
-                        _itemSelected = false;
-                        _selectedItem = null;
-                      });
-
-                      await Future.delayed(const Duration(milliseconds: 200));
-                      _itemSearchFocusNode.requestFocus();
                     },
                   );
                 },
@@ -636,330 +837,649 @@ _hideOverlay();
   void hideSearchOverlay() {
     _hideOverlay();
   }
+  // @override
+  // Widget build(BuildContext context) {
+  //   super.build(context);
+  //   final provider = Provider.of<SalesOrderProvider>(context);
+  //   // final items = provider.itemListModel?.data ?? [];
+  //   final items = provider.displayItems;
+  //
+  //   final customerList =
+  //       provider.customerSearchModel?.data ?? []; // ✅ Get customer list safely
+  //
+  //   return Scaffold(
+  //     key: _scaffoldKey,
+  //     body: Padding(
+  //       padding: const EdgeInsets.all(8),
+  //       child: Form(
+  //         key: _formKey,
+  //         child: Column(
+  //           crossAxisAlignment: CrossAxisAlignment.start,
+  //           children: [
+  //             // 🧾 Quotation Header (shows Quotation Name and Live Total)
+  //             Padding(
+  //               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
+  //               child: Row(
+  //                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
+  //                 children: [
+  //                   Expanded(
+  //                     child: Text(
+  //                       existingQuotationName ?? '',
+  //                       overflow: TextOverflow.ellipsis,
+  //                       style: const TextStyle(
+  //                         fontSize: 15,
+  //                         fontWeight: FontWeight.w600,
+  //                         color: Colors.redAccent,
+  //                       ),
+  //                     ),
+  //                   ),
+  //                   const SizedBox(width: 8),
+  //                   Consumer<SalesOrderProvider>(
+  //                     builder: (context, provider, _) {
+  //                       double total = provider.totalItemAmount;
+  //                       return Text(
+  //                         "₹${total.toStringAsFixed(2)}",
+  //                         style: const TextStyle(
+  //                           fontSize: 15,
+  //                           fontWeight: FontWeight.w600,
+  //                           color: Colors.blueAccent,
+  //                         ),
+  //                       );
+  //                     },
+  //                   ),
+  //                 ],
+  //               ),
+  //             ),
+  //
+  //             // 🆕 SOLUTION: Wrap everything in Expanded to prevent overflow
+  //             Expanded(
+  //               child: SingleChildScrollView(
+  //                 // 🆕 Disable scroll when keyboard is open and search results shown
+  //                 physics: (!_customerSelected &&
+  //                     customerList.isNotEmpty &&
+  //                     _customerSearchFocusNode.hasFocus)
+  //                     ? const NeverScrollableScrollPhysics()
+  //                     : const AlwaysScrollableScrollPhysics(),
+  //                 child: Column(
+  //                   crossAxisAlignment: CrossAxisAlignment.start,
+  //                   children: [
+  //                     // 🔍 Customer Search
+  //                     Container(
+  //                       decoration: BoxDecoration(
+  //                         color: Colors.grey[100],
+  //                         borderRadius: BorderRadius.circular(8),
+  //                       ),
+  //                       child: TextField(
+  //                         focusNode: _customerSearchFocusNode,
+  //                         controller: _customerSearchController,
+  //                         readOnly: _isPrefilled, // ✅ disable editing when prefilled
+  //                         decoration: InputDecoration(
+  //                           hintText: 'Search Customer',
+  //                           prefixIcon: const Icon(Icons.search),
+  //                           suffixIcon: !_isPrefilled && _customerSearchController.text.isNotEmpty
+  //                               ? IconButton(
+  //                             icon: const Icon(Icons.clear),
+  //                             onPressed: () {
+  //                               setState(() {
+  //                                 _customerSearchController.clear();
+  //                                 _customerSelected = false;
+  //                                 _selectedCustomer = null;
+  //                                 _searchCustomerName = null;
+  //                               });
+  //                               provider.clearCustomerSearch();
+  //                             },
+  //                           )
+  //                               : null,
+  //                           border: InputBorder.none,
+  //                           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+  //                         ),
+  //                         onChanged: _isPrefilled
+  //                             ? null // ✅ disable search callback
+  //                             : (content) {
+  //                           if (content.isEmpty) {
+  //                             setState(() {
+  //                               _customerSelected = false;
+  //                               _selectedCustomer = null;
+  //                               _searchCustomerName = null;
+  //                             });
+  //                             provider.clearCustomerSearch();
+  //                           } else {
+  //                             setState(() => _customerSelected = false);
+  //                             _searchCustomer(content);
+  //                           }
+  //                         },
+  //                       ),
+  //                     ),
+  //
+  //                     // 👇 Compact search result list - 🆕 FIXED with flexible height
+  //                     if (!_customerSelected &&
+  //                         customerList.isNotEmpty &&
+  //                         _customerSearchFocusNode.hasFocus)
+  //                       Container(
+  //                         margin: const EdgeInsets.only(top: 8),
+  //                         padding: const EdgeInsets.symmetric(vertical: 4),
+  //                         decoration: BoxDecoration(
+  //                           color: Colors.grey[50],
+  //                           borderRadius: BorderRadius.circular(8),
+  //                         ),
+  //                         // 🆕 Use flexible constraints based on available space
+  //                         constraints: BoxConstraints(
+  //                           maxHeight: MediaQuery.of(context).size.height * 0.25, // 25% of screen
+  //                           minHeight: 50,
+  //                         ),
+  //                         child: ListView.builder(
+  //                           itemCount: customerList.length,
+  //                           shrinkWrap: true,
+  //                           itemBuilder: (context, index) {
+  //                             final Data customer = customerList[index];
+  //                             return InkWell(
+  //                               onTap: () async {
+  //                                 setState(() {
+  //                                   _selectedCustomer = customer.name;
+  //                                   _searchCustomerName = customer.customerName;
+  //                                   _customerSelected = true;
+  //                                   _customerSearchController.text = customer.customerName ?? '';
+  //                                 });
+  //
+  //                                 FocusScope.of(context).unfocus(); // hide keyboard
+  //
+  //                                 // ✅ Fetch customer details
+  //                                 final provider = Provider.of<SalesOrderProvider>(context, listen: false);
+  //                                 await provider.fetchCustomerDetailss(customer.customerName ?? '', context);
+  //                                 final customerData = provider.customerDetail;
+  //                                 _currency = customerData?["customer_currency"] ?? "INR";
+  //                                 // Optionally, show a confirmation/snackbar
+  //                                 ScaffoldMessenger.of(context).showSnackBar(
+  //                                   const SnackBar(content: Text('Customer details fetched successfully')),
+  //                                 );
+  //                               },
+  //                               child: Padding(
+  //                                 padding: const EdgeInsets.symmetric(vertical: 6.0, horizontal: 8),
+  //                                 child: Text(
+  //                                   customer.customerName ?? '',
+  //                                   style: const TextStyle(fontSize: 14),
+  //                                   overflow: TextOverflow.ellipsis,
+  //                                 ),
+  //                               ),
+  //                             );
+  //                           },
+  //                         ),
+  //                       ),
+  //
+  //                     const SizedBox(height: 10),
+  //                     // 🗓️ Date and Valid Till Row
+  //                     Row(
+  //                       children: [
+  //                         // Transaction Date
+  //                         Expanded(
+  //                           child: GestureDetector(
+  //                             onTap: () => _pickDate(context, true),
+  //                             child: Container(
+  //                               padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
+  //                               decoration: BoxDecoration(
+  //                                 border: Border.all(color: Colors.grey.shade400),
+  //                                 borderRadius: BorderRadius.circular(8),
+  //                                 color: Colors.white,
+  //                               ),
+  //                               child: Row(
+  //                                 children: [
+  //                                   Expanded(
+  //                                     child: Text(
+  //                                       "Date: ${DateFormat('dd-MM-yyyy').format(transactionDate!)}",
+  //                                       style: const TextStyle(fontSize: 14),
+  //                                       overflow: TextOverflow.ellipsis,
+  //                                     ),
+  //                                   ),
+  //                                   const SizedBox(width: 4),
+  //                                   const Icon(Icons.calendar_today, size: 18),
+  //                                 ],
+  //                               ),
+  //                             ),
+  //                           ),
+  //                         ),
+  //                         const SizedBox(width: 10),
+  //
+  //                         // Valid Till
+  //                         Expanded(
+  //                           child: GestureDetector(
+  //                             onTap: () => _pickDate(context, false),
+  //                             child: Container(
+  //                               padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
+  //                               decoration: BoxDecoration(
+  //                                 border: Border.all(color: Colors.grey.shade400),
+  //                                 borderRadius: BorderRadius.circular(8),
+  //                                 color: Colors.white,
+  //                               ),
+  //                               child: Row(
+  //                                 children: [
+  //                                   Expanded(
+  //                                     child: Text(
+  //                                       "Valid Till: ${DateFormat('dd-MM-yyyy').format(validTill!)}",
+  //                                       style: const TextStyle(fontSize: 14),
+  //                                       overflow: TextOverflow.ellipsis,
+  //                                     ),
+  //                                   ),
+  //                                   const SizedBox(width: 4),
+  //                                   const Icon(Icons.calendar_today, size: 18),
+  //                                 ],
+  //                               ),
+  //                             ),
+  //                           ),
+  //                         ),
+  //                       ],
+  //                     ),
+  //                     const SizedBox(height: 10),
+  //                     // 🧭 Item Search TextField
+  //
+  //                     CompositedTransformTarget(
+  //                       link: _layerLink,
+  //                       child: Container(
+  //                         key: _textFieldKey,
+  //                         decoration: BoxDecoration(
+  //                           color: Colors.grey[100],
+  //                           borderRadius: BorderRadius.circular(8),
+  //                         ),
+  //                         child: TextField(
+  //                           focusNode: _itemSearchFocusNode,
+  //                           controller: _itemSearchController,
+  //                           decoration: InputDecoration(
+  //                             hintText: 'Search Item',
+  //                             prefixIcon: const Icon(Icons.search),
+  //                             suffixIcon: _itemSearchController.text.isNotEmpty
+  //                                 ? IconButton(
+  //                               icon: const Icon(Icons.clear),
+  //                               onPressed: () {
+  //                                 setState(() {
+  //                                   _itemSearchController.clear();
+  //                                   _itemSelected = false;
+  //                                   _selectedItem = null;
+  //                                 });
+  //                                 _hideOverlay();
+  //                                 Provider.of<SalesOrderProvider>(context, listen: false)
+  //                                     .clearItemSearch();
+  //                               },
+  //                             )
+  //                                 : null,
+  //                             border: InputBorder.none,
+  //                             contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+  //                           ),
+  //
+  //                           onChanged: (query) async {
+  //                             final trimmed = query.trim();
+  //
+  //                             if (trimmed.isEmpty) {
+  //                               setState(() {
+  //                                 _itemSelected = false;
+  //                                 _selectedItem = null;
+  //                               });
+  //                               _hideOverlay();
+  //                               Provider.of<SalesOrderProvider>(context, listen: false).clearItemSearch();
+  //                               return;
+  //                             }
+  //
+  //                             await _searchItemList(trimmed);
+  //                             if (!mounted) return;
+  //
+  //                             final provider = Provider.of<SalesOrderProvider>(context, listen: false);
+  //                             final results = provider.displayItems; // ✅ fixed source
+  //
+  //                             if (results.isEmpty) {
+  //                               _hideOverlay(); // ✅ don't show an empty overlay
+  //                             } else {
+  //                               _showOverlay(context, results);
+  //                             }
+  //                           },
+  //                           onEditingComplete: () => _itemSearchFocusNode.unfocus(),
+  //                         ),
+  //                       ),
+  //                     ),
+  //
+  //                     const SizedBox(height: 10),
+  //
+  //                     // ✅ Enhanced Items List (Fixed Overflow)
+  //                     // 🆕 Use ConstrainedBox instead of Expanded inside SingleChildScrollView
+  //                     ConstrainedBox(
+  //                       constraints: BoxConstraints(
+  //                         minHeight: 200,
+  //                         maxHeight: MediaQuery.of(context).size.height * 0.4,
+  //                       ),
+  //                       child: Consumer<SalesOrderProvider>(
+  //                         builder: (context, itemProvider, child) {
+  //                           final itemList = itemProvider.itemsList;
+  //
+  //                           if (itemProvider.isLoadingItem) {
+  //                             return const Center(child: CircularProgressIndicator());
+  //                           }
+  //
+  //                           if (itemList.isEmpty) {
+  //                             return Center(
+  //                               child: Column(
+  //                                 mainAxisAlignment: MainAxisAlignment.center,
+  //                                 children: [
+  //                                   Icon(Icons.inventory_2_outlined, size: 64, color: Colors.grey[300]),
+  //                                   const SizedBox(height: 16),
+  //                                   Text(
+  //                                     'No items added yet',
+  //                                     style: TextStyle(color: Colors.grey[600], fontSize: 16),
+  //                                   ),
+  //                                 ],
+  //                               ),
+  //                             );
+  //                           }
+  //
+  //                           return ListView.builder(
+  //                             itemCount: itemList.length,
+  //                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+  //                             shrinkWrap: true,
+  //                             physics: const NeverScrollableScrollPhysics(), // 🆕 Disable inner scroll
+  //                             itemBuilder: (context, index) {
   @override
   Widget build(BuildContext context) {
     super.build(context);
     final provider = Provider.of<SalesOrderProvider>(context);
-    final items = provider.itemListModel?.data ?? [];
-
-    final customerList =
-        provider.customerSearchModel?.data ?? []; // ✅ Get customer list safely
+    final items = provider.displayItems;
+    final customerList = provider.customerSearchModel?.data ?? [];
 
     return Scaffold(
+      key: _scaffoldKey,
       body: Padding(
         padding: const EdgeInsets.all(8),
         child: Form(
           key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+         child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+
+          // ── FIXED: Header ─────────────────────────────────────
+          Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              // 🧾 Quotation Header (shows Quotation Name and Live Total)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        existingQuotationName ?? '',
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.redAccent,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Consumer<SalesOrderProvider>(
-                      builder: (context, provider, _) {
-                        double total = provider.totalItemAmount;
-                        return Text(
-                          "₹${total.toStringAsFixed(2)}",
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.blueAccent,
-                          ),
-                        );
-                      },
-                    ),
-                  ],
+              Expanded(
+                child: Text(
+                  existingQuotationName ?? '',
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.redAccent,
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
+              Consumer<SalesOrderProvider>(
+                builder: (context, provider, _) {
+                  double total = provider.totalItemAmount;
+                  return Text(
+                    "₹${total.toStringAsFixed(2)}",
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.blueAccent,
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
 
-              // 🆕 SOLUTION: Wrap everything in Expanded to prevent overflow
-              Expanded(
-                child: SingleChildScrollView(
-                  // 🆕 Disable scroll when keyboard is open and search results shown
-                  physics: (!_customerSelected &&
-                      customerList.isNotEmpty &&
-                      _customerSearchFocusNode.hasFocus)
-                      ? const NeverScrollableScrollPhysics()
-                      : const AlwaysScrollableScrollPhysics(),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // 🔍 Customer Search
-                      Container(
-                        decoration: BoxDecoration(
-                          color: Colors.grey[100],
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: TextField(
-                          focusNode: _customerSearchFocusNode,
-                          controller: _customerSearchController,
-                          readOnly: _isPrefilled, // ✅ disable editing when prefilled
-                          decoration: InputDecoration(
-                            hintText: 'Search Customer',
-                            prefixIcon: const Icon(Icons.search),
-                            suffixIcon: !_isPrefilled && _customerSearchController.text.isNotEmpty
-                                ? IconButton(
-                              icon: const Icon(Icons.clear),
-                              onPressed: () {
-                                setState(() {
-                                  _customerSearchController.clear();
-                                  _customerSelected = false;
-                                  _selectedCustomer = null;
-                                  _searchCustomerName = null;
-                                });
-                                provider.clearCustomerSearch();
-                              },
-                            )
-                                : null,
-                            border: InputBorder.none,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                          ),
-                          onChanged: _isPrefilled
-                              ? null // ✅ disable search callback
-                              : (content) {
-                            if (content.isEmpty) {
-                              setState(() {
-                                _customerSelected = false;
-                                _selectedCustomer = null;
-                                _searchCustomerName = null;
-                              });
-                              provider.clearCustomerSearch();
-                            } else {
-                              setState(() => _customerSelected = false);
-                              _searchCustomer(content);
-                            }
-                          },
-                        ),
-                      ),
+          // ── FIXED: Customer Search ─────────────────────────────
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.grey[100],
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: TextField(
+              focusNode: _customerSearchFocusNode,
+              controller: _customerSearchController,
+              readOnly: _isPrefilled,
+              decoration: InputDecoration(
+                hintText: 'Search Customer',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: !_isPrefilled && _customerSearchController.text.isNotEmpty
+                    ? IconButton(
+                  icon: const Icon(Icons.clear),
+                  onPressed: () {
+                    setState(() {
+                      _customerSearchController.clear();
+                      _customerSelected = false;
+                      _selectedCustomer = null;
+                      _searchCustomerName = null;
+                    });
+                    provider.clearCustomerSearch();
+                  },
+                )
+                    : null,
+                border: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              ),
+              onChanged: _isPrefilled
+                  ? null
+                  : (content) {
+                if (content.isEmpty) {
+                  setState(() {
+                    _customerSelected = false;
+                    _selectedCustomer = null;
+                    _searchCustomerName = null;
+                  });
+                  provider.clearCustomerSearch();
+                } else {
+                  setState(() => _customerSelected = false);
+                  _searchCustomer(content);
+                }
+              },
+            ),
+          ),
 
-                      // 👇 Compact search result list - 🆕 FIXED with flexible height
-                      if (!_customerSelected &&
-                          customerList.isNotEmpty &&
-                          _customerSearchFocusNode.hasFocus)
-                        Container(
-                          margin: const EdgeInsets.only(top: 8),
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          decoration: BoxDecoration(
-                            color: Colors.grey[50],
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          // 🆕 Use flexible constraints based on available space
-                          constraints: BoxConstraints(
-                            maxHeight: MediaQuery.of(context).size.height * 0.25, // 25% of screen
-                            minHeight: 50,
-                          ),
-                          child: ListView.builder(
-                            itemCount: customerList.length,
-                            shrinkWrap: true,
-                            itemBuilder: (context, index) {
-                              final Data customer = customerList[index];
-                              return InkWell(
-                                onTap: () async {
-                                  setState(() {
-                                    _selectedCustomer = customer.name;
-                                    _searchCustomerName = customer.customerName;
-                                    _customerSelected = true;
-                                    _customerSearchController.text = customer.customerName ?? '';
-                                  });
+          // ── FLEXIBLE: Customer Suggestions (takes only needed space, never overflows) ──
+          if (!_customerSelected &&
+      customerList.isNotEmpty &&
+      _customerSearchFocusNode.hasFocus)
+        Flexible(
+    child: Container(
+    margin: const EdgeInsets.only(top: 8),
+    decoration: BoxDecoration(
+    color: Colors.grey[50],
+    borderRadius: BorderRadius.circular(8),
+    ),
+    child: ListView.builder(
+    shrinkWrap: true,
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    itemCount: customerList.length,
+    itemBuilder: (context, index) {
+    final Data customer = customerList[index];
+    return InkWell(
+    onTap: () async {
+    setState(() {
+    _selectedCustomer = customer.name;
+    _searchCustomerName = customer.customerName;
+    _customerSelected = true;
+    _customerSearchController.text = customer.customerName ?? '';
+    });
+    FocusScope.of(context).unfocus();
+    final provider = Provider.of<SalesOrderProvider>(context, listen: false);
+    await provider.fetchCustomerDetailss(customer.customerName ?? '', context);
+    final customerData = provider.customerDetail;
+    _currency = customerData?["customer_currency"] ?? "INR";
+    ScaffoldMessenger.of(context).showSnackBar(
+    const SnackBar(content: Text('Customer details fetched successfully')),
+    );
+    },
+    child: Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6.0, horizontal: 8),
+    child: Text(
+    customer.customerName ?? '',
+    style: const TextStyle(fontSize: 14),
+    overflow: TextOverflow.ellipsis,
+    ),
+    ),
+    );
+    },
+    ),
+    ),
+    ),
 
-                                  FocusScope.of(context).unfocus(); // hide keyboard
+    // ── When suggestion list is NOT showing, show date + item search + items list ──
+    if (_customerSelected ||
+    customerList.isEmpty ||
+    !_customerSearchFocusNode.hasFocus) ...[
 
-                                  // ✅ Fetch customer details
-                                  final provider = Provider.of<SalesOrderProvider>(context, listen: false);
-                                  await provider.fetchCustomerDetailss(customer.customerName ?? '', context);
-                                  final customerData = provider.customerDetail;
-                                  _currency = customerData?["customer_currency"] ?? "INR";
-                                  // Optionally, show a confirmation/snackbar
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text('Customer details fetched successfully')),
-                                  );
-                                },
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(vertical: 6.0, horizontal: 8),
-                                  child: Text(
-                                    customer.customerName ?? '',
-                                    style: const TextStyle(fontSize: 14),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
+    const SizedBox(height: 10),
 
-                      const SizedBox(height: 10),
-                      // 🗓️ Date and Valid Till Row
-                      Row(
-                        children: [
-                          // Transaction Date
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () => _pickDate(context, true),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
-                                decoration: BoxDecoration(
-                                  border: Border.all(color: Colors.grey.shade400),
-                                  borderRadius: BorderRadius.circular(8),
-                                  color: Colors.white,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        "Date: ${DateFormat('dd-MM-yyyy').format(transactionDate!)}",
-                                        style: const TextStyle(fontSize: 14),
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    const Icon(Icons.calendar_today, size: 18),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
+    // ── FIXED: Date Row ─────────────────────────────────
+    Row(
+    children: [
+    Expanded(
+    child: GestureDetector(
+    onTap: () => _pickDate(context, true),
+    child: Container(
+    padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
+    decoration: BoxDecoration(
+    border: Border.all(color: Colors.grey.shade400),
+    borderRadius: BorderRadius.circular(8),
+    color: Colors.white,
+    ),
+    child: Row(
+    children: [
+    Expanded(
+    child: Text(
+    "Date: ${DateFormat('dd-MM-yyyy').format(transactionDate!)}",
+    style: const TextStyle(fontSize: 14),
+    overflow: TextOverflow.ellipsis,
+    ),
+    ),
+    const SizedBox(width: 4),
+    const Icon(Icons.calendar_today, size: 18),
+    ],
+    ),
+    ),
+    ),
+    ),
+    const SizedBox(width: 10),
+    Expanded(
+    child: GestureDetector(
+    onTap: () => _pickDate(context, false),
+    child: Container(
+    padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
+    decoration: BoxDecoration(
+    border: Border.all(color: Colors.grey.shade400),
+    borderRadius: BorderRadius.circular(8),
+    color: Colors.white,
+    ),
+    child: Row(
+    children: [
+    Expanded(
+    child: Text(
+    "Valid Till: ${DateFormat('dd-MM-yyyy').format(validTill!)}",
+    style: const TextStyle(fontSize: 14),
+    overflow: TextOverflow.ellipsis,
+    ),
+    ),
+    const SizedBox(width: 4),
+    const Icon(Icons.calendar_today, size: 18),
+    ],
+    ),
+    ),
+    ),
+    ),
+    ],
+    ),
 
-                          // Valid Till
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () => _pickDate(context, false),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
-                                decoration: BoxDecoration(
-                                  border: Border.all(color: Colors.grey.shade400),
-                                  borderRadius: BorderRadius.circular(8),
-                                  color: Colors.white,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        "Valid Till: ${DateFormat('dd-MM-yyyy').format(validTill!)}",
-                                        style: const TextStyle(fontSize: 14),
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    const Icon(Icons.calendar_today, size: 18),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      // 🧭 Item Search TextField
+    const SizedBox(height: 10),
 
-                      CompositedTransformTarget(
-                        link: _layerLink,
-                        child: Container(
-                          key: _textFieldKey,
-                          decoration: BoxDecoration(
-                            color: Colors.grey[100],
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: TextField(
-                            focusNode: _itemSearchFocusNode,
-                            controller: _itemSearchController,
-                            decoration: InputDecoration(
-                              hintText: 'Search Item',
-                              prefixIcon: const Icon(Icons.search),
-                              suffixIcon: _itemSearchController.text.isNotEmpty
-                                  ? IconButton(
-                                icon: const Icon(Icons.clear),
-                                onPressed: () {
-                                  setState(() {
-                                    _itemSearchController.clear();
-                                    _itemSelected = false;
-                                    _selectedItem = null;
-                                  });
-                                  _hideOverlay();
-                                  Provider.of<SalesOrderProvider>(context, listen: false)
-                                      .clearItemSearch();
-                                },
-                              )
-                                  : null,
-                              border: InputBorder.none,
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                            ),
-                            onChanged: (query) async {
-                              if (query.isEmpty) {
-                                setState(() {
-                                  _itemSelected = false;
-                                  _selectedItem = null;
-                                });
-                                _hideOverlay();
-                                Provider.of<SalesOrderProvider>(context, listen: false)
-                                    .clearItemSearch();
-                              } else {
-                                await _searchItemList(query);
-                                final provider =
-                                Provider.of<SalesOrderProvider>(context, listen: false);
-                                _showOverlay(context, provider.itemListModel?.data ?? []);
-                              }
-                            },
-                            onEditingComplete: () => _itemSearchFocusNode.unfocus(),
-                          ),
-                        ),
-                      ),
+    // ── FIXED: Item Search ───────────────────────────────
+    CompositedTransformTarget(
+    link: _layerLink,
+    child: Container(
+    key: _textFieldKey,
+    decoration: BoxDecoration(
+    color: Colors.grey[100],
+    borderRadius: BorderRadius.circular(8),
+    ),
+    child: TextField(
+    focusNode: _itemSearchFocusNode,
+    controller: _itemSearchController,
+    decoration: InputDecoration(
+    hintText: 'Search Item',
+    prefixIcon: const Icon(Icons.search),
+    suffixIcon: _itemSearchController.text.isNotEmpty
+    ? IconButton(
+    icon: const Icon(Icons.clear),
+    onPressed: () {
+    setState(() {
+    _itemSearchController.clear();
+    _itemSelected = false;
+    _selectedItem = null;
+    });
+    _hideOverlay();
+    Provider.of<SalesOrderProvider>(context, listen: false)
+        .clearItemSearch();
+    },
+    )
+        : null,
+    border: InputBorder.none,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+    ),
+    onChanged: (query) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) {
+    setState(() {
+    _itemSelected = false;
+    _selectedItem = null;
+    });
+    _hideOverlay();
+    Provider.of<SalesOrderProvider>(context, listen: false).clearItemSearch();
+    return;
+    }
+    await _searchItemList(trimmed);
+    if (!mounted) return;
+    final p = Provider.of<SalesOrderProvider>(context, listen: false);
+    final results = p.displayItems;
+    if (results.isEmpty) {
+    _hideOverlay();
+    } else {
+    _showOverlay(context, results);
+    }
+    },
+    onEditingComplete: () => _itemSearchFocusNode.unfocus(),
+    ),
+    ),
+    ),
 
-                      const SizedBox(height: 10),
+    const SizedBox(height: 10),
 
-                      // ✅ Enhanced Items List (Fixed Overflow)
-                      // 🆕 Use ConstrainedBox instead of Expanded inside SingleChildScrollView
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: 200,
-                          maxHeight: MediaQuery.of(context).size.height * 0.4,
-                        ),
-                        child: Consumer<SalesOrderProvider>(
-                          builder: (context, itemProvider, child) {
-                            final itemList = itemProvider.itemsList;
+    // ── SCROLLABLE: Items List ───────────────────────────
+    Expanded(
+    child: Consumer<SalesOrderProvider>(
+    builder: (context, itemProvider, child) {
+    final itemList = itemProvider.itemsList;
 
-                            if (itemProvider.isLoadingItem) {
-                              return const Center(child: CircularProgressIndicator());
-                            }
+    if (itemProvider.isLoadingItem) {
+    return const Center(child: CircularProgressIndicator());
+    }
 
-                            if (itemList.isEmpty) {
-                              return Center(
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(Icons.inventory_2_outlined, size: 64, color: Colors.grey[300]),
-                                    const SizedBox(height: 16),
-                                    Text(
-                                      'No items added yet',
-                                      style: TextStyle(color: Colors.grey[600], fontSize: 16),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            }
+    if (itemList.isEmpty) {
+    return Center(
+    child: Column(
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+    Icon(Icons.inventory_2_outlined, size: 64, color: Colors.grey[300]),
+    const SizedBox(height: 16),
+    Text(
+    'No items added yet',
+    style: TextStyle(color: Colors.grey[600], fontSize: 16),
+    ),
+    ],
+    ),
+    );
+    }
 
-                            return ListView.builder(
-                              itemCount: itemList.length,
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(), // 🆕 Disable inner scroll
-                              itemBuilder: (context, index) {
+    return ListView.builder(
+    itemCount: itemList.length,
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    itemBuilder: (context, index) {
                                 final item = itemList[index];
                                 final double discount = item.discountPercentage ?? 0.0;
 
@@ -1049,14 +1569,7 @@ _hideOverlay();
                                                 ),
                                                 const SizedBox(height: 4),
 
-                                                // Quantity and Rate
-                                                // Text(
-                                                //   '${item.quantity} × ₹${item.rate.toStringAsFixed(2)}',
-                                                //   style: TextStyle(
-                                                //     fontSize: 11,
-                                                //     color: Colors.grey[600],
-                                                //   ),
-                                                // ),
+
                                                 // Quantity and Rate
                                                 Row(
                                                   children: [
@@ -1210,15 +1723,12 @@ _hideOverlay();
                                     ),
                                   ),
                                 );
-                              },
-                            );
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
+                      },
+                    );
+                  },
                 ),
               ),
+              ],
             ],
           ),
         ),

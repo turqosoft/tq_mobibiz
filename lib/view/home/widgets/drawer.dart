@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bluetooth_printer/flutter_bluetooth_printer_library.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:sales_ordering_app/provider/provider.dart';
-import 'package:sales_ordering_app/utils/app_colors.dart';
-import 'package:sales_ordering_app/utils/sharedpreference.dart';
-import 'package:sales_ordering_app/view/home/profile_view.dart';
-import 'package:sales_ordering_app/view/home/widgets/settings_screen.dart';
-import 'package:sales_ordering_app/view/login.dart';
-import 'package:sales_ordering_app/view/privacy_policy.dart';
+import 'package:mobibiz/provider/provider.dart';
+import 'package:mobibiz/utils/app_colors.dart';
+import 'package:mobibiz/utils/sharedpreference.dart';
+import 'package:mobibiz/view/home/profile_view.dart';
+import 'package:mobibiz/view/home/widgets/settings_screen.dart';
+import 'package:mobibiz/view/login.dart';
+import 'package:mobibiz/view/privacy_policy.dart';
 import 'package:provider/provider.dart';
 
 class DrawerWidget extends StatefulWidget {

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:sales_ordering_app/provider/provider.dart';
-import 'package:sales_ordering_app/utils/app_colors.dart';
-import 'package:sales_ordering_app/view/stock_updates/AddStockReconciliation.dart';
-import 'package:sales_ordering_app/view/stock_updates/StockStatusScreen.dart';
+import 'package:mobibiz/provider/provider.dart';
+import 'package:mobibiz/utils/app_colors.dart';
+import 'package:mobibiz/view/stock_updates/AddStockReconciliation.dart';
+import 'package:mobibiz/view/stock_updates/StockStatusScreen.dart';
 
 // class StockReconciliationScreen extends StatefulWidget {
 //   @override

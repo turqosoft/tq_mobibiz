@@ -3,11 +3,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:sales_ordering_app/provider/provider.dart';
-import 'package:sales_ordering_app/utils/common/common_widgets.dart';
-import 'package:sales_ordering_app/utils/sharedpreference.dart';
-import 'package:sales_ordering_app/view/Home/home.dart';
+import 'package:mobibiz/provider/provider.dart';
+import 'package:mobibiz/utils/common/common_widgets.dart';
+import 'package:mobibiz/utils/sharedpreference.dart';
+import 'package:mobibiz/view/Home/home.dart';
 import 'package:provider/provider.dart';
+
+import 'home/widgets/LocationBlockingScreen.dart';
 
 
 
@@ -161,11 +163,16 @@ class _LoginScreenState extends State<LoginScreen> {
                           await _sharedPrefService
                               .saveDomainName(trimmedDomain);
 
-                          Navigator.of(context).pushReplacement(
-                            MaterialPageRoute(
-                              builder: (context) => HomeScreen(),
-                            ),
-                          );
+                          // Navigator.of(context).pushReplacement(
+                          //   MaterialPageRoute(
+                          //     builder: (context) => HomeScreen(),
+                          //   ),
+                          // );
+                          if (!mounted) return;
+                          if (await runTrackerGate(context)) {
+                            if (!mounted) return;
+                            Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => HomeScreen()));
+                          }
                         } else {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(content: Text('Login failed')),

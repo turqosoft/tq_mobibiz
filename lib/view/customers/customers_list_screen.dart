@@ -6,9 +6,9 @@ import 'package:intl/intl.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
-import 'package:sales_ordering_app/provider/provider.dart';
-import 'package:sales_ordering_app/utils/app_colors.dart';
-import 'package:sales_ordering_app/utils/common/common_widgets.dart';
+import 'package:mobibiz/provider/provider.dart';
+import 'package:mobibiz/utils/app_colors.dart';
+import 'package:mobibiz/utils/common/common_widgets.dart';
 import '../../service/apiservices.dart';
 import '../../utils/sharedpreference.dart';
 import '../new_Transcation/get_sales_order.dart';
@@ -35,21 +35,6 @@ class _CustomersListScreenState extends State<CustomersListScreen> {
   bool _isFilterBarOpen = false; // 👈 collapsed by default (compact)
   bool _showUnpaidOnly = false;
   final ValueNotifier<bool> _showBackToTop = ValueNotifier(false);
-  // @override
-  // void initState() {
-  //   super.initState();
-  //   _scrollController.addListener(_onScroll);
-  //   WidgetsBinding.instance.addPostFrameCallback((_) {
-  //     // ✅ Only fetch if not already loaded
-  //     final provider = Provider.of<SalesOrderProvider>(context, listen: false);
-  //     if (provider.customerListModel == null ||
-  //         provider.customerListModel?.data == null ||
-  //         provider.customerListModel!.data!.isEmpty) {
-  //       _fetchCustomerList();
-  //     }
-  //     _fetchCustomerGroupList();
-  //   });
-  // }
 
   @override
   void initState() {
@@ -1657,87 +1642,6 @@ void _showPaymentCollectionDialog(BuildContext context, customer) {
 
                           const SizedBox(height: 12),
 
-                          // // ✅ Cheque fields — shown only for cheque mode
-                          // if (isChequeMode) ...[
-                          //
-                          //   // Cheque No
-                          //   _buildCompactLabel("Cheque No"),
-                          //   const SizedBox(height: 5),
-                          //   _buildInputField(
-                          //     controller: chequeNoController,
-                          //     hint: "Enter cheque number",
-                          //     icon: Icons.confirmation_number_outlined,
-                          //     keyboardType: TextInputType.number,
-                          //   ),
-                          //
-                          //   const SizedBox(height: 12),
-                          //
-                          //   // Cheque Date
-                          //   _buildCompactLabel("Cheque Date"),
-                          //   const SizedBox(height: 5),
-                          //   GestureDetector(
-                          //     onTap: () async {
-                          //       final picked = await showDatePicker(
-                          //         context: context,
-                          //         initialDate: chequeDate ?? DateTime.now(),
-                          //         firstDate: DateTime(2020),
-                          //         lastDate: DateTime(2100),
-                          //         builder: (ctx, child) => Theme(
-                          //           data: Theme.of(ctx).copyWith(
-                          //             colorScheme: ColorScheme.light(
-                          //                 primary: AppColors.primaryColor),
-                          //           ),
-                          //           child: child!,
-                          //         ),
-                          //       );
-                          //       if (picked != null) {
-                          //         setStateSheet(() => chequeDate = picked);
-                          //       }
-                          //     },
-                          //     child: Container(
-                          //       padding: const EdgeInsets.symmetric(
-                          //           horizontal: 12, vertical: 13),
-                          //       decoration: BoxDecoration(
-                          //         color: Colors.grey[50],
-                          //         borderRadius: BorderRadius.circular(10),
-                          //         border:
-                          //         Border.all(color: Colors.grey.shade200),
-                          //       ),
-                          //       child: Row(
-                          //         children: [
-                          //           Icon(Icons.calendar_month_outlined,
-                          //               size: 18, color: Colors.grey[500]),
-                          //           const SizedBox(width: 10),
-                          //           Text(
-                          //             displayChequeDate,
-                          //             style: TextStyle(
-                          //               fontSize: 13,
-                          //               color: chequeDate != null
-                          //                   ? Colors.black87
-                          //                   : Colors.grey[400],
-                          //             ),
-                          //           ),
-                          //           const Spacer(),
-                          //           Icon(Icons.edit_outlined,
-                          //               size: 14, color: Colors.grey[400]),
-                          //         ],
-                          //       ),
-                          //     ),
-                          //   ),
-                          //
-                          //   const SizedBox(height: 12),
-                          //
-                          //   // Drawn On (Bank name)
-                          //   _buildCompactLabel("Drawn On"),
-                          //   const SizedBox(height: 5),
-                          //   _buildInputField(
-                          //     controller: drawnOnController,
-                          //     hint: "Bank name...",
-                          //     icon: Icons.account_balance_outlined,
-                          //   ),
-                          //
-                          //   const SizedBox(height: 12),
-                          // ],
 // ✅ Cheque/Other payment fields — hidden only for Cash
                           if (showExtraFields) ...[
 
@@ -1857,151 +1761,7 @@ void _showPaymentCollectionDialog(BuildContext context, customer) {
                               Expanded(
                                 flex: 2,
                                 child: ElevatedButton(
-                                  // onPressed: isSubmitting
-                                  //     ? null
-                                  //     : () async {
-                                  //   final amount = double.tryParse(
-                                  //       amountController.text);
-                                  //   if (amount == null || amount <= 0) {
-                                  //     Fluttertoast.showToast(
-                                  //         msg: "Enter a valid amount");
-                                  //     return;
-                                  //   }
-                                  //   if (selectedModeOfPayment == null) {
-                                  //     Fluttertoast.showToast(
-                                  //         msg: "Select payment mode");
-                                  //     return;
-                                  //   }
-                                  //   // ✅ Validate cheque fields if cheque mode
-                                  //   if (isChequeMode &&
-                                  //       chequeNoController.text
-                                  //           .trim()
-                                  //           .isEmpty) {
-                                  //     Fluttertoast.showToast(
-                                  //         msg: "Enter cheque number");
-                                  //     return;
-                                  //   }
-                                  //
-                                  //   setStateSheet(
-                                  //           () => isSubmitting = true);
-                                  //
-                                  //   final provider =
-                                  //   Provider.of<SalesOrderProvider>(
-                                  //       context,
-                                  //       listen: false);
-                                  //
-                                  //   // ✅ Build payload with conditional cheque fields
-                                  //   final payload = {
-                                  //     "docstatus": 1,
-                                  //     "customer": customer.name,
-                                  //     "mode_of_payment":
-                                  //     selectedModeOfPayment,
-                                  //     "date": apiDate,
-                                  //     "amount": amount,
-                                  //     "is_settled": isSettled ? 1 : 0,
-                                  //     "remarks":
-                                  //     remarksController.text.trim(),
-                                  //     "being": beingController.text.trim(),
-                                  //     if (isChequeMode) ...{
-                                  //       "cash_cheque_no":
-                                  //       chequeNoController.text.trim(),
-                                  //       if (apiChequeDate != null)
-                                  //         "cheque_date": apiChequeDate,
-                                  //       "drawn_on":
-                                  //       drawnOnController.text.trim(),
-                                  //     },
-                                  //   };
-                                  //
-                                  //   final docName = await provider
-                                  //       .createPaymentCollection(
-                                  //       payload, context);
-                                  // onPressed: isSubmitting
-                                  //     ? null
-                                  //     : () async {
-                                  //   final amount = double.tryParse(amountController.text);
-                                  //   if (amount == null || amount <= 0) {
-                                  //     Fluttertoast.showToast(msg: "Enter a valid amount");
-                                  //     return;
-                                  //   }
-                                  //   if (selectedModeOfPayment == null) {
-                                  //     Fluttertoast.showToast(msg: "Select payment mode");
-                                  //     return;
-                                  //   }
-                                  //   // ✅ Validate extra fields if not cash
-                                  //   if (showExtraFields &&
-                                  //       chequeNoController.text.trim().isEmpty) {
-                                  //     Fluttertoast.showToast(msg: "Enter cheque/reference number");
-                                  //     return;
-                                  //   }
-                                  //
-                                  //   setStateSheet(() => isSubmitting = true);
-                                  //
-                                  //   final provider = Provider.of<SalesOrderProvider>(
-                                  //       context, listen: false);
-                                  //
-                                  //   // ✅ Build payload — extra fields only when not cash
-                                  //   final payload = {
-                                  //     "docstatus": 1,
-                                  //     "customer": customer.name,
-                                  //     "mode_of_payment": selectedModeOfPayment,
-                                  //     "date": apiDate,
-                                  //     "amount": amount,
-                                  //     "is_settled": isSettled ? 1 : 0,
-                                  //     "remarks": remarksController.text.trim(),
-                                  //     "being": beingController.text.trim(),
-                                  //     if (showExtraFields) ...{
-                                  //       "cash_cheque_no": chequeNoController.text.trim(),
-                                  //       if (apiChequeDate != null) "cheque_date": apiChequeDate,
-                                  //       "drawn_on": drawnOnController.text.trim(),
-                                  //     },
-                                  //   };
-                                  //
-                                  //   final docName = await provider.createPaymentCollection(payload, context);
-                                  //
-                                  //   setStateSheet(
-                                  //           () => isSubmitting = false);
-                                  //   Navigator.of(sheetContext).pop();
-                                  //
-                                  //   if (docName != null) {
-                                  //     Fluttertoast.showToast(
-                                  //         msg:
-                                  //         "Payment collected! Downloading PDF...");
-                                  //
-                                  //     final pdfBytes = await provider
-                                  //         .apiService!
-                                  //         .downloadPaymentCollectionPdf(
-                                  //       docName: docName,
-                                  //       context: context,
-                                  //     );
-                                  //
-                                  //     if (pdfBytes != null) {
-                                  //       try {
-                                  //         final dir =
-                                  //         await getApplicationDocumentsDirectory();
-                                  //         final safeFileName =
-                                  //             "Payment_Collection_${docName.replaceAll('/', '_')}.pdf";
-                                  //         final file = File(
-                                  //             "${dir.path}/$safeFileName");
-                                  //         await file.writeAsBytes(pdfBytes,
-                                  //             flush: true);
-                                  //         await OpenFilex.open(file.path);
-                                  //       } catch (e) {
-                                  //         debugPrint(
-                                  //             "Error saving PDF: $e");
-                                  //         Fluttertoast.showToast(
-                                  //             msg: "Failed to open PDF");
-                                  //       }
-                                  //     } else {
-                                  //       Fluttertoast.showToast(
-                                  //           msg:
-                                  //           "Failed to download PDF");
-                                  //     }
-                                  //   } else {
-                                  //     Fluttertoast.showToast(
-                                  //         msg:
-                                  //         "Failed to create payment");
-                                  //   }
-                                  // },
+
                                   onPressed: isSubmitting
                                       ? null
                                       : () async {

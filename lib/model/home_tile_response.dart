@@ -83,3 +83,14 @@ class Message {
     };
   }
 }
+
+// =====================================================================
+// 2) SearchResult model  (new class, e.g. in models/search_result.dart)
+// =====================================================================
+class SearchResult {
+  final String doctype;
+  final String name;
+  final String? description;
+
+  SearchResult({required this.doctype, required this.name, this.description});
+}

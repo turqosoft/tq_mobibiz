@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:sales_ordering_app/provider/provider.dart';
+import 'package:mobibiz/provider/provider.dart';
 import 'package:provider/provider.dart';
-import 'package:sales_ordering_app/utils/common/common_widgets.dart';
+import 'package:mobibiz/utils/common/common_widgets.dart';
 
 class SalesPersonPerformanceScreen extends StatefulWidget {
   const SalesPersonPerformanceScreen({super.key}); // ← no salesperson param
@@ -35,14 +35,6 @@ class _SalesPersonPerformanceScreenState
     super.dispose();
   }
 
-  // Future<DateTime?> _pickDate(DateTime initial) {
-  //   return showDatePicker(
-  //     context: context,
-  //     initialDate: initial,
-  //     firstDate: DateTime(2020),
-  //     lastDate: DateTime(2030),
-  //   );
-  // }
   Future<DateTime?> _pickDate(DateTime initial) {
     final twoMonthsAgo = DateTime(
       DateTime.now().year,
@@ -210,7 +202,7 @@ class _SalesPersonPerformanceScreenState
           _buildSection(key: _sectionKeys[1], title: 'Estimates',     data: p.perfEstimates,           color: Colors.orange),
           _buildSection(key: _sectionKeys[2], title: 'Quotations',    data: p.perfQuotations,          color: Colors.purple),
           _buildSection(key: _sectionKeys[3], title: 'Payments',      data: p.perfPaymentCollections,  color: Colors.green),
-          _buildSection(key: _sectionKeys[4], title: 'Visits', data: p.perfVisits, color: Colors.teal, countLabel: 'visits'),        ],
+          _buildSection(key: _sectionKeys[4], title: 'Visits', data: p.perfVisits, color: Colors.teal, countLabel: 'visits', isVisit: true,),        ],
       ),
     );
   }
@@ -295,31 +287,94 @@ class _SalesPersonPerformanceScreenState
       }).toList(),
     );
   }
+  // Widget _buildSection({
+  //   required GlobalKey key,
+  //   required String title,
+  //   required List<Map<String, dynamic>> data,
+  //   required Color color,
+  //   String countLabel = 'records',
+  //
+  // }) {
+  //   return Padding(
+  //     key: key, // ← attach here
+  //     padding: const EdgeInsets.only(bottom: 12),
+  //     child: Card(
+  //       child: Column(
+  //         children: [
+  //           ListTile(
+  //             title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+  //             trailing: Container(
+  //               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+  //               decoration: BoxDecoration(
+  //                 color: color.withOpacity(0.1),
+  //                 borderRadius: BorderRadius.circular(20),
+  //               ),
+  //               child: Text(
+  //                 '${data.length} $countLabel',
+  //                 style: TextStyle(fontSize: 12, color: color, fontWeight: FontWeight.w500),
+  //               ),
+  //             ),
+  //           ),
+  //           if (data.isEmpty)
+  //             Padding(
+  //               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+  //               child: Row(
+  //                 children: [
+  //                   Icon(Icons.inbox_outlined, size: 16, color: Colors.grey.shade400),
+  //                   const SizedBox(width: 8),
+  //                   Text('No records', style: TextStyle(fontSize: 13, color: Colors.grey.shade500)),
+  //                 ],
+  //               ),
+  //             )
+  //           else
+  //             ...data.map((item) => ListTile(
+  //               title: Text(item['customer'] ?? '', style: const TextStyle(fontSize: 13)),
+  //               subtitle: Text(
+  //                 item['site'] != null && item['site'].toString().isNotEmpty
+  //                     ? item['site'].toString()
+  //                     : '${item['total_count']} order(s)',
+  //                 style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+  //               ),
+  //               trailing: Text(
+  //                 '₹${_currencyFmt.format(item['total_amount'] ?? 0)}',
+  //                 style: const TextStyle(fontWeight: FontWeight.w600),
+  //               ),
+  //             )),
+  //         ],
+  //       ),
+  //     ),
+  //   );
+  // }
   Widget _buildSection({
     required GlobalKey key,
     required String title,
     required List<Map<String, dynamic>> data,
     required Color color,
     String countLabel = 'records',
-
+    bool isVisit = false,
   }) {
     return Padding(
-      key: key, // ← attach here
+      key: key,
       padding: const EdgeInsets.only(bottom: 12),
       child: Card(
         child: Column(
           children: [
             ListTile(
-              title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+              title: Text(title,
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
               trailing: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                padding:
+                const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                 decoration: BoxDecoration(
                   color: color.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
                   '${data.length} $countLabel',
-                  style: TextStyle(fontSize: 12, color: color, fontWeight: FontWeight.w500),
+                  style: TextStyle(
+                      fontSize: 12,
+                      color: color,
+                      fontWeight: FontWeight.w500),
                 ),
               ),
             ),
@@ -328,20 +383,25 @@ class _SalesPersonPerformanceScreenState
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                 child: Row(
                   children: [
-                    Icon(Icons.inbox_outlined, size: 16, color: Colors.grey.shade400),
+                    Icon(Icons.inbox_outlined,
+                        size: 16, color: Colors.grey.shade400),
                     const SizedBox(width: 8),
-                    Text('No records', style: TextStyle(fontSize: 13, color: Colors.grey.shade500)),
+                    Text('No records',
+                        style: TextStyle(
+                            fontSize: 13, color: Colors.grey.shade500)),
                   ],
                 ),
               )
+            else if (isVisit)
+              ...data.map((item) => _buildVisitTile(item))
             else
               ...data.map((item) => ListTile(
-                title: Text(item['customer'] ?? '', style: const TextStyle(fontSize: 13)),
+                title: Text(item['customer'] ?? '',
+                    style: const TextStyle(fontSize: 13)),
                 subtitle: Text(
-                  item['site'] != null && item['site'].toString().isNotEmpty
-                      ? item['site'].toString()
-                      : '${item['total_count']} order(s)',
-                  style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+                  '${item['total_count']} order(s)',
+                  style: TextStyle(
+                      fontSize: 12, color: Colors.grey.shade500),
                 ),
                 trailing: Text(
                   '₹${_currencyFmt.format(item['total_amount'] ?? 0)}',
@@ -352,6 +412,107 @@ class _SalesPersonPerformanceScreenState
         ),
       ),
     );
+  }
+  Widget _buildVisitTile(Map<String, dynamic> item) {
+    final customer = item['customer'] ?? '';
+    final site     = item['site']?.toString() ?? '';
+    final remarks  = item['remarks']?.toString() ?? '';
+    final date     = item['date']?.toString() ?? item['visit_date']?.toString() ?? '';
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Left: date badge
+              Container(
+                width: 52,
+                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                decoration: BoxDecoration(
+                  color: Colors.teal.withOpacity(0.08),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.teal.withOpacity(0.2)),
+                ),
+                child: Text(
+                  date.isNotEmpty ? _formatVisitDate(date) : '—',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Colors.teal.shade700,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              // Right: details
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      customer,
+                      style: const TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.w500),
+                    ),
+                    if (site.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Row(
+                        children: [
+                          Icon(Icons.place_outlined,
+                              size: 13, color: Colors.grey.shade500),
+                          const SizedBox(width: 3),
+                          Text(
+                            site,
+                            style: TextStyle(
+                                fontSize: 12, color: Colors.grey.shade600),
+                          ),
+                        ],
+                      ),
+                    ],
+                    if (remarks.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(Icons.notes_outlined,
+                              size: 13, color: Colors.grey.shade500),
+                          const SizedBox(width: 3),
+                          Expanded(
+                            child: Text(
+                              remarks,
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.grey.shade500,
+                                  fontStyle: FontStyle.italic),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        Divider(height: 1, indent: 16, endIndent: 16,
+            color: Colors.grey.shade200),
+      ],
+    );
+  }
+
+// Formats "2026-04-23" → "23\nApr"
+  String _formatVisitDate(String raw) {
+    try {
+      final dt = DateTime.parse(raw);
+      final day = dt.day.toString().padLeft(2, '0');
+      final month = DateFormat('MMM').format(dt);
+      return '$day\n$month';
+    } catch (_) {
+      return raw;
+    }
   }
   }
 // ─── _DateField ────────────────────────────────────────────────────────────────

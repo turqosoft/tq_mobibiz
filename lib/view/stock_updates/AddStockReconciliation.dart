@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:sales_ordering_app/provider/provider.dart';
+import 'package:mobibiz/provider/provider.dart';
 
 
 class StockLedgerScreen extends StatefulWidget {

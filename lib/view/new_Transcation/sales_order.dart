@@ -1,13 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:mobibiz/view/new_Transcation/variant_matrix_sheets.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
-import 'package:sales_ordering_app/utils/app_colors.dart';
-import 'package:sales_ordering_app/utils/common/common_widgets.dart';
-import 'package:sales_ordering_app/provider/provider.dart';
-// import 'package:sales_ordering_app/view/home/home.dart';
+import 'package:mobibiz/utils/app_colors.dart';
+import 'package:mobibiz/utils/common/common_widgets.dart';
+import 'package:mobibiz/provider/provider.dart';
+// import 'package:mobibiz/view/home/home.dart';
 import 'package:fluttertoast/fluttertoast.dart';
-import 'package:sales_ordering_app/view/new_Transcation/get_sales_order.dart';
+import 'package:mobibiz/view/new_Transcation/get_sales_order.dart';
 
 import '../../model/get_sales_order_response.dart';
 import '../Home/home.dart';
@@ -16,16 +19,16 @@ class SalesOrderScreen extends StatefulWidget {
   final SalesOrderDetails? salesOrder;
   final String? salesOrderName;
   final Map<String, dynamic>? mappedQuotation;
-  final String? initialCustomerName; //
-  final String? initialCustomerId;   //
-  final VoidCallback? onSaveStart; //
+  final String? initialCustomerName;
+  final String? initialCustomerId;
+  final VoidCallback? onSaveStart;
   final VoidCallback? onSaveEnd;
 
   const SalesOrderScreen({
     super.key,
     this.salesOrder,
     this.salesOrderName,
-    this.mappedQuotation, //
+    this.mappedQuotation,
     this.initialCustomerName,
     this.initialCustomerId,
     this.onSaveStart,
@@ -57,8 +60,8 @@ class SalesOrderScreenState extends State<SalesOrderScreen> {
   bool _customerSelected = false;
   bool _itemSelected = false;
   bool _isSaving = false;
-  final LayerLink _layerLink = LayerLink();
-  OverlayEntry? _overlayEntry;
+  // final LayerLink _layerLink = LayerLink();
+  // OverlayEntry? _overlayEntry;
   final GlobalKey _textFieldKey = GlobalKey();
   final FocusNode _itemSearchFocusNode = FocusNode();
   String? _sourceQuotation;
@@ -66,11 +69,20 @@ class SalesOrderScreenState extends State<SalesOrderScreen> {
   bool _isDirty = false;
   bool get isDirty => _isDirty;
   bool get isEditMode => _isEditMode;
-  bool _warehouseExpanded = false;
+  bool _dimensionsExpanded = false;
   bool _isDiscountExpanded = false;
   String _applyDiscountOn = 'Net Total';
   final TextEditingController _discountPercentageController = TextEditingController();
   final TextEditingController _discountAmountController = TextEditingController();
+// Add this controller and state variable
+  final _itemSubSearchController = TextEditingController();
+  bool _hasSearchResults = false;  // true after first server fetch
+  final GlobalKey _searchColumnKey = GlobalKey();
+  bool _isSearchingItem = false;
+  bool _isItemTapInProgress = false;
+  Timer? _searchDebounce;
+  bool _isEditDialogShowing = false;
+// In your dispose()
 
   @override
   void initState() {
@@ -113,7 +125,7 @@ class SalesOrderScreenState extends State<SalesOrderScreen> {
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _fetchCustomerGroupList();
+      //   _fetchCustomerGroupList();
       if (widget.mappedQuotation != null) {
         _prefillFromMappedQuotation(widget.mappedQuotation!);
       }
@@ -127,6 +139,13 @@ class SalesOrderScreenState extends State<SalesOrderScreen> {
           widget.salesOrder == null &&
           widget.mappedQuotation == null) {
         _fetchInitialCustomerDetails(widget.initialCustomerId!);
+      }
+
+      // 🆕 Default branch to the logged-in user's branch — only for a fresh
+      // sales order. Edit mode / mapped-quotation flows get branch from
+      // _prefillFromOrder / _prefillFromMappedQuotation instead.
+      if (widget.salesOrder == null && widget.mappedQuotation == null) {
+        provider.fetchBranchForUser(context);
       }
     });
 
@@ -142,9 +161,8 @@ class SalesOrderScreenState extends State<SalesOrderScreen> {
     final salesOrderProvider =
     Provider.of<SalesOrderProvider>(context, listen: false);
     salesOrderProvider.loadAllowMultipleItems(context);
-    _hideOverlay();
+    // _hideOverlay();
   }
-
 // 👇 New method — only fetches currency, doesn't touch customer name/id
   Future<void> _fetchInitialCustomerDetails(String customerId) async {
     if (!mounted) return;
@@ -161,9 +179,9 @@ class SalesOrderScreenState extends State<SalesOrderScreen> {
       debugPrint('Error fetching initial customer details: $e');
     }
   }
-  void hideSearchOverlay() {
-    _hideOverlay();
-  }
+  // void hideSearchOverlay() {
+  //   _hideOverlay();
+  // }
   void _markDirty() {
     if (!_isDirty) {
       setState(() {
@@ -197,6 +215,7 @@ class SalesOrderScreenState extends State<SalesOrderScreen> {
     }
   }
 
+
   void _prefillFromMappedQuotation(Map<String, dynamic> data) async {
     final provider = Provider.of<SalesOrderProvider>(context, listen: false);
     _sourceQuotation = data['name']; // ✅ IMPORTANT
@@ -209,6 +228,13 @@ class SalesOrderScreenState extends State<SalesOrderScreen> {
       // 🔥 THIS LINE FIXES YOUR ISSUE
       _searchController.text = data['customer_name'] ?? '';
     });
+
+    // 🆕 Prefill branch from the quotation if it carries one
+    final quotationBranch = data['branch'];
+    if (quotationBranch != null && quotationBranch.toString().isNotEmpty) {
+      provider.setBranch(quotationBranch.toString());
+    }
+
     /// ✅ Fetch customer details
     try {
       final customerDetails =
@@ -284,6 +310,11 @@ class SalesOrderScreenState extends State<SalesOrderScreen> {
       provider.setWarehousee(order.setWarehouse!);
     }
 
+    // 🆕 Prefill branch from the existing sales order
+    if (order.branch != null && order.branch!.isNotEmpty) {
+      provider.setBranch(order.branch!);
+    }
+
     try {
       final customerDetails =
       await provider.fetchCustomerDetails(context, order.customer ?? "");
@@ -315,150 +346,6 @@ class SalesOrderScreenState extends State<SalesOrderScreen> {
     );
   }
   /// 🔹 Method that AppBar Save button will call
-  // Future<void> handleSave(BuildContext context) async {
-  //   if (_isSaving) return;
-  //   setState(() => _isSaving = true);
-  //
-  //   final provider = Provider.of<SalesOrderProvider>(context, listen: false);
-  //   final itemList = provider.itemsList;
-  //
-  //   if (itemList.isEmpty) {
-  //     Fluttertoast.showToast(msg: "Please add items to the order");
-  //     setState(() => _isSaving = false);
-  //     return;
-  //   }
-  //
-  //   final formattedItems = itemList.map((item) {
-  //     final discount = item.discountPercentage ?? 0.0;
-  //     return {
-  //       "item_code": item.itemCode,
-  //       "qty": item.quantity.toDouble(),
-  //
-  //       /// REQUIRED for discount
-  //       "price_list_rate": item.priceListRate,
-  //       "rate": item.rate,
-  //       if (item.prevdocDocname != null)
-  //         "prevdoc_docname": item.prevdocDocname,
-  //
-  //       if (item.quotationItem != null)
-  //         "quotation_item": item.quotationItem,
-  //       /// ONLY if > 0
-  //       if (discount > 0)
-  //         "discount_percentage": discount,
-  //     };
-  //   }).toList();
-  //
-  //   if (_isEditMode) {
-  //     // Update existing order
-  //     // final orderId = widget.salesOrder!.name!;
-  //     final orderId = _createdSalesOrderName ?? widget.salesOrder?.name;
-  //
-  //     if (orderId == null) {
-  //       ScaffoldMessenger.of(context).showSnackBar(
-  //         const SnackBar(
-  //           content: Text("Order not found. Please save again."),
-  //           backgroundColor: Colors.red,
-  //         ),
-  //       );
-  //       setState(() => _isSaving = false);
-  //       return;
-  //     }
-  //     final customerDetailsResponse =
-  //     await provider.fetchCustomerDetails(context, _selectedCustomer ?? '');
-  //     final customerDetails = customerDetailsResponse?['message'] ?? {};
-  //
-  //     final detailedItems = provider.itemsList.map((item) {
-  //       final discount = item.discountPercentage ?? 0.0;
-  //
-  //       return {
-  //         "name": item.rowName,
-  //         "item_code": item.itemCode,
-  //         "qty": item.quantity.toDouble(),
-  //         "price_list_rate": item.priceListRate ?? item.rate,
-  //         "rate": item.rate,
-  //
-  //         // ✅ ADD THESE — preserve quotation linkage on update
-  //         if (item.prevdocDocname != null)
-  //           "prevdoc_docname": item.prevdocDocname,
-  //
-  //         if (item.quotationItem != null)
-  //           "quotation_item": item.quotationItem,
-  //
-  //         if (discount > 0)
-  //           "discount_percentage": discount,
-  //       };
-  //     }).toList();
-  //     String formattedDeliveryDate = '';
-  //     try {
-  //       DateTime parsedDate = DateFormat('dd-MM-yyyy').parse(_deliveryDateController.text);
-  //       formattedDeliveryDate = DateFormat('yyyy-MM-dd').format(parsedDate);
-  //     } catch (_) {
-  //       formattedDeliveryDate = widget.salesOrder?.deliveryDate ?? '';
-  //     }
-  //
-  //     final result = await provider.updateSalesOrder(
-  //       orderId,
-  //       _selectedCustomer ?? '',
-  //       formattedDeliveryDate,
-  //       provider.setWarehouse,
-  //       detailedItems,
-  //       context,
-  //       customerDetails: customerDetails,
-  //     );
-  //     if (result != null) {
-  //       final updatedName = result.data?.name;
-  //       // final updatedTotal = result.data?.grandTotal ?? result.data?.total;
-  //
-  //       debugPrint("✅ UPDATED SALES ORDER: $updatedName");
-  //
-  //       provider.setSelectedSalesOrderName(updatedName);
-  //       // if (updatedTotal != null) {
-  //       //   provider.setSelectedSalesOrderTotal(updatedTotal.toString());
-  //       // }
-  //       setState(() {
-  //         _createdSalesOrderName = updatedName;
-  //         _isEditMode = true;
-  //         _isDirty = false;
-  //       });
-  //
-  //       ScaffoldMessenger.of(context).showSnackBar(
-  //         const SnackBar(
-  //           content: Text("Sales Order updated successfully!"),
-  //           backgroundColor: Colors.green,
-  //         ),
-  //       );
-  //
-  //     }
-  //     else if (provider.errorMessage != null) {
-  //       ScaffoldMessenger.of(context).showSnackBar(
-  //         SnackBar(
-  //           content: Text(provider.errorMessage!),
-  //           backgroundColor: Colors.red,
-  //         ),
-  //       );
-  //     }
-  //   } else {
-  //     // Create new order
-  //     String formattedDeliveryDate = '';
-  //     try {
-  //       DateTime parsedDate =
-  //       DateFormat('dd-MM-yyyy').parse(_deliveryDateController.text);
-  //       formattedDeliveryDate =
-  //           DateFormat('yyyy-MM-dd').format(parsedDate);
-  //     } catch (_) {}
-  //     debugPrint("📤 FINAL SALES ORDER ITEMS:");
-  //     for (var item in formattedItems) {
-  //       debugPrint(item.toString());
-  //     }
-  //     await _salesOrder(
-  //       _selectedCustomer ?? '',
-  //       formattedDeliveryDate,
-  //       formattedItems,
-  //     );
-  //   }
-  //
-  //   setState(() => _isSaving = false);
-  // }
   Future<void> handleSave(BuildContext context) async {
     if (_isSaving) return;
     setState(() => _isSaving = true);
@@ -493,6 +380,7 @@ class SalesOrderScreenState extends State<SalesOrderScreen> {
         "qty": item.quantity.toDouble(),
         "price_list_rate": item.priceListRate,
         "rate": item.rate,
+        if (item.itemTaxTemplate != null) "item_tax_template": item.itemTaxTemplate,
         if (item.prevdocDocname != null) "prevdoc_docname": item.prevdocDocname,
         if (item.quotationItem != null) "quotation_item": item.quotationItem,
         if (discount > 0) "discount_percentage": discount,
@@ -525,6 +413,7 @@ class SalesOrderScreenState extends State<SalesOrderScreen> {
           "qty": item.quantity.toDouble(),
           "price_list_rate": item.priceListRate ?? item.rate,
           "rate": item.rate,
+          if (item.itemTaxTemplate != null) "item_tax_template": item.itemTaxTemplate,
           if (item.prevdocDocname != null) "prevdoc_docname": item.prevdocDocname,
           if (item.quotationItem != null) "quotation_item": item.quotationItem,
           if (discount > 0) "discount_percentage": discount,
@@ -602,18 +491,7 @@ class SalesOrderScreenState extends State<SalesOrderScreen> {
     setState(() => _isSaving = false);
     widget.onSaveEnd?.call();
   }
-  Future<void> _fetchCustomerGroupList() async {
-    final provider = Provider.of<SalesOrderProvider>(context, listen: false);
-    try {
-      final customerGroupList = await provider.customerGroupList(context);
-      setState(() {
-        _filters =
-            customerGroupList?.data?.map((e) => e.name ?? '').toList() ?? [];
-      });
-    } catch (e) {
-      print('Error fetching customer groups: $e');
-    }
-  }
+
 
   Future<void> _searchItemList(String item) async {
     final provider = Provider.of<SalesOrderProvider>(context, listen: false);
@@ -624,68 +502,73 @@ class SalesOrderScreenState extends State<SalesOrderScreen> {
     }
   }
 
-  // Future<void> _salesOrder(
-  //     String customerName, String deliveryDate, List items) async {
-  //   if (_selectedCustomer != null && _deliveryDateController.text.isNotEmpty) {
-  //     final provider =
-  //     Provider.of<SalesOrderProvider>(context, listen: false);
-  //     try {
-  //       final customerDetailsResponse =
-  //       await provider.fetchCustomerDetails(context, customerName);
-  //       final customerDetails = customerDetailsResponse?['message'] ?? {};
-  //       final quotationName =
-  //           _sourceQuotation ?? widget.mappedQuotation?['name'];
-  //       await provider.salesOrder(
-  //         customerName,
-  //         deliveryDate,
-  //         items,
-  //         context,
-  //         customerDetails: customerDetails,
-  //         setWarehouse: provider.setWarehouse,
-  //       );
-  //
-  //       if (provider.salesOrderModel != null) {
-  //         final createdName = provider.salesOrderModel?.data?.name;
-  //         // final createdTotal = provider.salesOrderModel?.data?.grandTotal
-  //         //     ?? provider.salesOrderModel?.data?.total;
-  //         debugPrint("✅ CREATED SALES ORDER: $createdName");
-  //
-  //         // 🔥 CRITICAL FIX — UPDATE PROVIDER
-  //         provider.setSelectedSalesOrderName(createdName);
-  //         // if (createdTotal != null) {
-  //         //   provider.setSelectedSalesOrderTotal(createdTotal.toString());
-  //         // }
-  //         setState(() {
-  //           _createdSalesOrderName = createdName;
-  //           _isEditMode = true;
-  //           _isDirty = false;
-  //         });
-  //
-  //         ScaffoldMessenger.of(context).showSnackBar(
-  //           const SnackBar(
-  //             content: Text('Sales Order created successfully!'),
-  //             backgroundColor: Colors.green,
-  //           ),
-  //         );
-  //       }
-  //       else if (provider.errorMessage != null) {
-  //         ScaffoldMessenger.of(context).showSnackBar(
-  //           SnackBar(
-  //             content: Text(provider.errorMessage!),
-  //             backgroundColor: Colors.red,
-  //           ),
-  //         );
-  //       }
-  //     } catch (e) {
-  //       print('Error creating sales order: $e');
-  //     }
-  //   } else {
-  //     ScaffoldMessenger.of(context).showSnackBar(
-  //       const SnackBar(
-  //           content: Text('Please select a customer and delivery date')),
-  //     );
-  //   }
-  // }
+
+  Future<void> openVariantEntry(BuildContext context) async {
+    // fetchItemDetail needs the customer for pricing
+    if ((_selectedCustomer ?? '').isEmpty) {
+      Fluttertoast.showToast(msg: "Select Customer first");
+      return;
+    }
+
+    final provider = Provider.of<SalesOrderProvider>(context, listen: false);
+
+// which templates already have variants in this order (template -> qty)
+    final inOrder = await provider.templateQtyInOrder();
+    if (!mounted) return;
+
+    final template = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      builder: (_) => TemplateSearchSheet(inOrder: inOrder),
+    );
+    if (template == null || !mounted) return;
+
+    // What's currently in the order: itemCode -> qty (used to pre-fill the matrix)
+    final existing = {
+      for (final i in provider.itemsList) i.itemCode: i.quantity,
+    };
+
+    final result = await showModalBottomSheet<VariantMatrixResult>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      builder: (_) => VariantMatrixSheet(
+        templateItem: template,
+        existing: existing,
+      ),
+    );
+    if (result == null || !mounted) return;
+
+    widget.onSaveStart?.call(); // reuse parent's full-screen "Saving..." overlay
+    final r = await provider.syncVariantItems(
+      context: context,
+      result: result,
+      currency: _currency ?? '',
+      customerName: _selectedCustomer ?? '',
+    );
+    widget.onSaveEnd?.call();
+    if (!mounted) return;
+
+    if (r.added + r.updated + r.removed > 0) {
+      _markDirty();
+      setState(() {});
+    }
+
+    final parts = <String>[
+      if (r.added > 0) '${r.added} added',
+      if (r.updated > 0) '${r.updated} updated',
+      if (r.removed > 0) '${r.removed} removed',
+      if (r.failed.isNotEmpty) 'Failed: ${r.failed.join(', ')}',
+    ];
+    Fluttertoast.showToast(
+      msg: parts.isEmpty ? 'No changes' : parts.join(' · '),
+    );
+  }
   Future<void> _salesOrder(
       String customerName,
       String deliveryDate,
@@ -706,7 +589,7 @@ class SalesOrderScreenState extends State<SalesOrderScreen> {
           deliveryDate,
           items,
           context,
-          customerDetails: customerDetails,
+          // customerDetails: customerDetails,
           setWarehouse: provider.setWarehouse,
           applyDiscountOn: applyDiscountOn,                         // 👇 new
           additionalDiscountPercentage: additionalDiscountPercentage, // 👇 new
@@ -781,7 +664,9 @@ class SalesOrderScreenState extends State<SalesOrderScreen> {
 
   @override
   void dispose() {
-    _hideOverlay();
+    _itemSubSearchController.dispose();
+    _searchDebounce?.cancel();
+    // _hideOverlay();
 
     SchedulerBinding.instance.addPostFrameCallback((_) {
       _salesOrderProvider?.clearCustomerList();
@@ -797,214 +682,8 @@ class SalesOrderScreenState extends State<SalesOrderScreen> {
     super.dispose();
   }
 
-  void _showOverlay(BuildContext context, List items) {
-    _hideOverlay(); // remove any old overlay
-
-    if (items.isEmpty) return;
-
-    final RenderBox renderBox =
-    _textFieldKey.currentContext!.findRenderObject() as RenderBox;
-    final size = renderBox.size;
-    final offset = renderBox.localToGlobal(Offset.zero);
-
-    // _overlayEntry = OverlayEntry(
-    //   builder: (context) => Positioned(
-    _overlayEntry = OverlayEntry(
-        builder: (context) => Stack(
-            children: [
-              // 👇 This invisible full-screen layer catches outside taps
-              Positioned.fill(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.translucent,
-                  onTap: _hideOverlay, // hide overlay when tapping anywhere else
-                ),
-              ),
-
-              // 👇 The actual dropdown positioned below the search box
-              Positioned(
-                left: offset.dx,
-                top: offset.dy + size.height + 4,
-                width: size.width,
-                child: Material(
-                  elevation: 4,
-                  borderRadius: BorderRadius.circular(8),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 400),
-                    child: GestureDetector(
-                      // 👇 Prevent taps inside overlay from closing it
-                      behavior: HitTestBehavior.translucent,
-                      onTap: () {},
-                      child: ListView.builder(
-                        shrinkWrap: true,
-                        itemCount: items.length,
-                        itemBuilder: (context, index) {
-                          final item = items[index];
-
-                          return ListTile(
-                            title: Text(item.itemName ?? '',
-                                style: const TextStyle(fontWeight: FontWeight.bold)),
-                            subtitle: Text(item.itemCode ?? '',
-                                style: const TextStyle(color: Colors.grey)),
-                            // trailing: Container(
-                            //   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            //   decoration: BoxDecoration(
-                            //     color: (item.actualQty ?? 0) > 0
-                            //         ? Colors.green.shade50
-                            //         : Colors.red.shade50,
-                            //     borderRadius: BorderRadius.circular(12),
-                            //     border: Border.all(
-                            //       color: (item.actualQty ?? 0) > 0
-                            //           ? Colors.green.shade300
-                            //           : Colors.red.shade300,
-                            //     ),
-                            //   ),
-                            //   child: Text(
-                            //     'Qty: ${(item.actualQty ?? 0).toStringAsFixed(0)}',
-                            //     style: TextStyle(
-                            //       fontSize: 11,
-                            //       fontWeight: FontWeight.w600,
-                            //       color: (item.actualQty ?? 0) > 0
-                            //           ? Colors.green.shade700
-                            //           : Colors.red.shade700,
-                            //     ),
-                            //   ),
-                            // ),
-                            trailing: Builder(
-                              builder: (context) {
-                                final actual = item.actualQty ?? 0;
-                                final reserved = item.reservedQty ?? 0;
-                                final available = actual - reserved;
-                                return Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    // Actual Qty badge
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: Colors.blue.shade50,
-                                        borderRadius: BorderRadius.circular(12),
-                                        border: Border.all(color: Colors.blue.shade300),
-                                      ),
-                                      child: Text(
-                                        'Actual: ${actual.toStringAsFixed(0)}',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                          color: Colors.blue.shade700,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    // Available Qty badge
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: available > 0 ? Colors.green.shade50 : Colors.red.shade50,
-                                        borderRadius: BorderRadius.circular(12),
-                                        border: Border.all(
-                                          color: available > 0 ? Colors.green.shade300 : Colors.red.shade300,
-                                        ),
-                                      ),
-                                      child: Text(
-                                        'Avail: ${available.toStringAsFixed(0)}',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                          color: available > 0 ? Colors.green.shade700 : Colors.red.shade700,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                );
-                              },
-                            ),
-                            onTap: () async {
-                              _hideOverlay();
-
-                              final quotationProvider =
-                              Provider.of<SalesOrderProvider>(context, listen: false);
-
-                              if (quotationProvider.allowMultipleItems == 0) {
-                                bool alreadyExists = quotationProvider.itemsList.any(
-                                      (i) => i.itemCode == item.itemCode,
-                                );
-                                if (alreadyExists) {
-                                  Fluttertoast.showToast(
-                                    msg: "This item is already added and duplicates are not allowed.",
-                                    toastLength: Toast.LENGTH_SHORT,
-                                    gravity: ToastGravity.BOTTOM,
-                                  );
-                                  return;
-                                }
-                              }
-
-                              setState(() {
-                                _selectedItem = item.itemName;
-                                _itemSelected = true;
-                              });
-
-                              try {
-                                final itemDetails = await quotationProvider.fetchItemDetail(
-                                  context: context,
-                                  itemCode: item.itemCode ?? '',
-                                  currency: _currency ?? '',
-                                  quantity: 1.0,
-                                  customerName: _selectedCustomer ?? '',
-                                );
-
-                                if (itemDetails != null && itemDetails['message'] != null) {
-                                  final fetchedRate = itemDetails['message']['price_list_rate'] ?? 0.0;
-                                  final fetchedDiscountPercentage =
-                                      itemDetails['message']['discount_percentage'] ?? 0.0;
-                                  final message = itemDetails["message"];
-                                  final lastPurchaseRate =
-                                      itemDetails['message']['last_purchase_rate'] ?? 0.0;
-
-                                  _showAddItemDialog(
-                                    itemName: item.itemName ?? "",
-                                    itemCode: item.itemCode ?? "",
-                                    rate: fetchedRate,
-                                    quantity: 1,
-                                    priceListRate: fetchedRate,
-                                    discountPercentage: fetchedDiscountPercentage,
-                                    itemTaxTemplate: message["item_tax_template"] ?? "",
-                                    lastPurchaseRate: lastPurchaseRate,
-                                    uom: message["uom"] ?? "",   // 👇 new
-                                    availableQty: (item.actualQty ?? 0) - (item.reservedQty ?? 0),
-                                  );
-                                } else {
-                                  Fluttertoast.showToast(msg: "Select Customer first");
-                                }
-                              } catch (e) {
-                                Fluttertoast.showToast(msg: "Error fetching item details: $e");
-                              }
-
-                              setState(() {
-                                _itemSearchController.clear();
-                                _itemSelected = false;
-                                _selectedItem = null;
-                              });
-
-                              await Future.delayed(const Duration(milliseconds: 200));
-                              _itemSearchFocusNode.requestFocus();
-                            },
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ]));
-
-    Overlay.of(context).insert(_overlayEntry!);
-  }
-
-  void _hideOverlay() {
-    _overlayEntry?.remove();
-    _overlayEntry = null;
-  }
+  String _fmtQty(double q) =>
+      q % 1 == 0 ? q.toStringAsFixed(0) : q.toString();
   void _setWarehouseAndMarkDirty(String warehouse) {
     final provider = Provider.of<SalesOrderProvider>(context, listen: false);
 
@@ -1017,15 +696,18 @@ class SalesOrderScreenState extends State<SalesOrderScreen> {
   @override
   Widget build(BuildContext context) {
     final provider = Provider.of<SalesOrderProvider>(context);
-    final items = provider.itemListModel?.data ?? [];
+    final items = provider.displayItems ?? [];
     final customerList = provider.customerSearchModel?.data ?? [];
     final formattedItemTotal = NumberFormat('#,##0.00').format(provider.totalItemAmount);
 
-    final formattedTotal = provider.selectedSalesOrderTotal != null
-
-        ? NumberFormat('#,##0.00').format(double.tryParse(provider.selectedSalesOrderTotal!) ?? 0)
+// ✅ Always compute live from the current items list
+    final liveTotal = provider.itemsList.fold<double>(
+      0.0,
+          (sum, item) => sum + (item.rate * item.quantity),
+    );
+    final formattedTotal = provider.selectedSalesOrderName != null || provider.itemsList.isNotEmpty
+        ? liveTotal.toStringAsFixed(2)
         : null;
-
     return SafeArea(
       child: SingleChildScrollView(
         padding: EdgeInsets.only(
@@ -1037,16 +719,15 @@ class SalesOrderScreenState extends State<SalesOrderScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 🏬 Warehouse Selector (TOP)
-            // Replace the GestureDetector + _showWarehouseDialog with this widget
+
             Consumer<SalesOrderProvider>(
               builder: (_, provider, __) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Compact trigger row
+                    // Compact trigger row — now shows Branch + Warehouse summary
                     GestureDetector(
-                      onTap: () => setState(() => _warehouseExpanded = !_warehouseExpanded),
+                      onTap: () => setState(() => _dimensionsExpanded = !_dimensionsExpanded),
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                         margin: const EdgeInsets.only(bottom: 4),
@@ -1054,32 +735,35 @@ class SalesOrderScreenState extends State<SalesOrderScreen> {
                           color: Colors.grey[100],
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
-                            color: _warehouseExpanded
+                            color: _dimensionsExpanded
                                 ? AppColors.primaryColor
                                 : Colors.grey.shade300,
                           ),
                         ),
                         child: Row(
                           children: [
-                            Icon(Icons.warehouse, size: 16,
-                                color: _warehouseExpanded
+                            Icon(Icons.apartment, size: 16,
+                                color: _dimensionsExpanded
                                     ? AppColors.primaryColor
                                     : Colors.grey),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                provider.setWarehouse ?? "Source Warehouse",
+                                (provider.branch != null || provider.setWarehouse != null)
+                                    ? "${provider.branch ?? 'No Branch'} • ${provider.setWarehouse ?? 'No Warehouse'}"
+                                    : "Branch / Source Warehouse",
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w500,
-                                  color: provider.setWarehouse == null
+                                  color: (provider.branch == null && provider.setWarehouse == null)
                                       ? Colors.grey
                                       : Colors.black,
                                 ),
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
                             Icon(
-                              _warehouseExpanded
+                              _dimensionsExpanded
                                   ? Icons.keyboard_arrow_up
                                   : Icons.keyboard_arrow_down,
                               size: 18,
@@ -1090,117 +774,188 @@ class SalesOrderScreenState extends State<SalesOrderScreen> {
                       ),
                     ),
 
-                    // Inline expandable search
-                    if (_warehouseExpanded)
+                    // Inline expandable section — Branch first, then Warehouse
+                    if (_dimensionsExpanded)
                       Container(
                         margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(color: AppColors.primaryColor.withOpacity(0.4)),
                         ),
-                        child: Autocomplete<String>(
-                          initialValue: TextEditingValue(text: provider.setWarehouse ?? ''),
-                          optionsBuilder: (TextEditingValue value) async {
-                            if (value.text.isEmpty) return const Iterable<String>.empty();
-                            return await provider.fetchWarehouse(value.text);
-                          },
-                          onSelected: (String selection) {
-                            _setWarehouseAndMarkDirty(selection);
-                            setState(() => _warehouseExpanded = false); // ✅ auto-close
-                          },
-                          fieldViewBuilder: (context, controller, focusNode, _) {
-                            // Auto-focus when expanded
-                            WidgetsBinding.instance.addPostFrameCallback((_) {
-                              if (_warehouseExpanded) focusNode.requestFocus();
-                            });
-                            return TextField(
-                              controller: controller,
-                              focusNode: focusNode,
-                              style: const TextStyle(fontSize: 13),
-                              decoration: InputDecoration(
-                                hintText: 'Search warehouse...',
-                                hintStyle: const TextStyle(fontSize: 13),
-                                prefixIcon: const Icon(Icons.search, size: 16),
-                                suffixIcon: controller.text.isNotEmpty
-                                    ? IconButton(
-                                  icon: const Icon(Icons.close, size: 16),
-                                  onPressed: () {
-                                    controller.clear();
-                                    _setWarehouseAndMarkDirty('');
-                                  },
-                                )
-                                    : null,
-                                border: InputBorder.none,
-                                contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 10),
-                              ),
-                            );
-                          },
-                          optionsViewBuilder: (context, onSelected, options) {
-                            return Align(
-                              alignment: Alignment.topLeft,
-                              child: Material(
-                                elevation: 2,
-                                borderRadius: BorderRadius.circular(8),
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(maxHeight: 180),
-                                  child: ListView.separated(
-                                    padding: EdgeInsets.zero,
-                                    shrinkWrap: true,
-                                    itemCount: options.length,
-                                    separatorBuilder: (_, __) => const Divider(height: 1),
-                                    itemBuilder: (context, index) {
-                                      final option = options.elementAt(index);
-                                      return ListTile(
-                                        dense: true,
-                                        leading: const Icon(Icons.warehouse_outlined, size: 16),
-                                        title: Text(option,
-                                            style: const TextStyle(fontSize: 13)),
-                                        onTap: () => onSelected(option),
-                                      );
-                                    },
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text("Branch",
+                                style: TextStyle(fontSize: 11, color: Colors.grey)),
+                            const SizedBox(height: 4),
+                            Autocomplete<String>(
+                              initialValue: TextEditingValue(text: provider.branch ?? ''),
+                              optionsBuilder: (TextEditingValue value) async {
+                                return await provider.fetchBranch(value.text);
+                              },
+                              onSelected: (String selection) {
+                                provider.setBranch(selection);
+                              },
+                              fieldViewBuilder: (context, controller, focusNode, _) {
+                                return TextField(
+                                  controller: controller,
+                                  focusNode: focusNode,
+                                  style: const TextStyle(fontSize: 13),
+                                  decoration: InputDecoration(
+                                    hintText: 'Search branch...',
+                                    hintStyle: const TextStyle(fontSize: 13),
+                                    prefixIcon: const Icon(Icons.search, size: 16),
+                                    suffixIcon: controller.text.isNotEmpty
+                                        ? IconButton(
+                                      icon: const Icon(Icons.close, size: 16),
+                                      onPressed: () {
+                                        controller.clear();
+                                        provider.setBranch('');
+                                      },
+                                    )
+                                        : null,
+                                    border: InputBorder.none,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 10),
                                   ),
-                                ),
-                              ),
-                            );
-                          },
+                                );
+                              },
+                              optionsViewBuilder: (context, onSelected, options) {
+                                return Align(
+                                  alignment: Alignment.topLeft,
+                                  child: Material(
+                                    elevation: 2,
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(maxHeight: 180),
+                                      child: ListView.separated(
+                                        padding: EdgeInsets.zero,
+                                        shrinkWrap: true,
+                                        itemCount: options.length,
+                                        separatorBuilder: (_, __) => const Divider(height: 1),
+                                        itemBuilder: (context, index) {
+                                          final option = options.elementAt(index);
+                                          return ListTile(
+                                            dense: true,
+                                            leading: const Icon(Icons.apartment_outlined, size: 16),
+                                            title: Text(option,
+                                                style: const TextStyle(fontSize: 13)),
+                                            onTap: () => onSelected(option),
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+
+                            const SizedBox(height: 10),
+                            const Text("Source Warehouse",
+                                style: TextStyle(fontSize: 11, color: Colors.grey)),
+                            const SizedBox(height: 4),
+                            Autocomplete<String>(
+                              initialValue: TextEditingValue(text: provider.setWarehouse ?? ''),
+                              optionsBuilder: (TextEditingValue value) async {
+                                if (value.text.isEmpty) return const Iterable<String>.empty();
+                                return await provider.fetchWarehouse(value.text);
+                              },
+                              onSelected: (String selection) {
+                                _setWarehouseAndMarkDirty(selection);
+                              },
+                              fieldViewBuilder: (context, controller, focusNode, _) {
+                                return TextField(
+                                  controller: controller,
+                                  focusNode: focusNode,
+                                  style: const TextStyle(fontSize: 13),
+                                  decoration: InputDecoration(
+                                    hintText: 'Search warehouse...',
+                                    hintStyle: const TextStyle(fontSize: 13),
+                                    prefixIcon: const Icon(Icons.search, size: 16),
+                                    suffixIcon: controller.text.isNotEmpty
+                                        ? IconButton(
+                                      icon: const Icon(Icons.close, size: 16),
+                                      onPressed: () {
+                                        controller.clear();
+                                        _setWarehouseAndMarkDirty('');
+                                      },
+                                    )
+                                        : null,
+                                    border: InputBorder.none,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 10),
+                                  ),
+                                );
+                              },
+                              optionsViewBuilder: (context, onSelected, options) {
+                                return Align(
+                                  alignment: Alignment.topLeft,
+                                  child: Material(
+                                    elevation: 2,
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(maxHeight: 180),
+                                      child: ListView.separated(
+                                        padding: EdgeInsets.zero,
+                                        shrinkWrap: true,
+                                        itemCount: options.length,
+                                        separatorBuilder: (_, __) => const Divider(height: 1),
+                                        itemBuilder: (context, index) {
+                                          final option = options.elementAt(index);
+                                          return ListTile(
+                                            dense: true,
+                                            leading: const Icon(Icons.warehouse_outlined, size: 16),
+                                            title: Text(option,
+                                                style: const TextStyle(fontSize: 13)),
+                                            onTap: () => onSelected(option),
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
                         ),
                       ),
                   ],
                 );
               },
             ),
-          if (provider.selectedSalesOrderName != null) ...[
-      Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          "Order #${provider.selectedSalesOrderName!}",
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.red),
-        ),
-        if (formattedTotal != null)
-          Text(
-            "Total: ₹$formattedTotal",
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.green),
-          ),
-      ],
-    ),
-    ],
+            if (provider.selectedSalesOrderName != null) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      "#${provider.selectedSalesOrderName!}",
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.red),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (formattedTotal != null) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      "Total: ₹$formattedTotal",  // ✅ now live
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.green),
+                    ),
+                  ],
+                ],
+              ),
+            ],
 
             const SizedBox(height: 5),
 
-// ✅ Show total when adding new items
-
-            if (provider.selectedSalesOrderName == null &&
-                provider.itemsList.isNotEmpty)...[
+            if (provider.selectedSalesOrderName == null && provider.itemsList.isNotEmpty) ...[
               Padding(
                 padding: const EdgeInsets.only(bottom: 6.0),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end, // ✅ Right align
+                  mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     Text(
-                      "Total: ₹$formattedItemTotal",
+                      "Total: ₹$formattedTotal",  // ✅ same live value
                       style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
@@ -1210,8 +965,9 @@ class SalesOrderScreenState extends State<SalesOrderScreen> {
                   ],
                 ),
               ),
-
             ],
+            const SizedBox(height: 5),
+
 
 // ✅ Customer Field (Compact)
             _isEditMode
@@ -1381,94 +1137,358 @@ class SalesOrderScreenState extends State<SalesOrderScreen> {
 
                               // ✅ Item Search (Compact)
 
-            CompositedTransformTarget(
-              link: _layerLink,
-              child: Container(
-                key: _textFieldKey,
-                decoration: BoxDecoration(
-                  color: Colors.grey[100],
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: TextField(
-                  focusNode: _itemSearchFocusNode,
-                  controller: _itemSearchController,
-                  decoration: InputDecoration(
-                    hintText: 'Search Item',
-                    prefixIcon: const Icon(Icons.search),
-                    suffixIcon: _itemSearchController.text.isNotEmpty
-                        ? IconButton(
-                      icon: const Icon(Icons.clear),
-                      onPressed: () {
+            Column(
+              children: [
+                // ── Main search ──
+                Container(
+                  key: _textFieldKey,
+                  decoration: BoxDecoration(
+                    color: Colors.grey[100],
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: TextField(
+                    focusNode: _itemSearchFocusNode,
+                    controller: _itemSearchController,
+                    decoration: InputDecoration(
+                      hintText: 'Search Item',
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: _isSearchingItem
+                          ? const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                          : _itemSearchController.text.isNotEmpty
+                          ? IconButton(
+                        icon: const Icon(Icons.clear),
+                        onPressed: () {
+                          setState(() {
+                            _itemSearchController.clear();
+                            _itemSubSearchController.clear();
+                            _itemSelected = false;
+                            _selectedItem = null;
+                            _hasSearchResults = false;
+                            _isSearchingItem = false;
+                          });
+                          _searchDebounce?.cancel();
+                          Provider.of<SalesOrderProvider>(context, listen: false)
+                              .clearItemSearch();
+                        },
+                      )
+                          : null,
+                      border: InputBorder.none,
+                      contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                    ),
+                    onChanged: (query) {
+                      setState(() {});
+
+                      // ✅ Cancel previous debounce
+                      _searchDebounce?.cancel();
+
+                      if (query.trim().isEmpty) {
                         setState(() {
-                          _itemSearchController.clear();
                           _itemSelected = false;
                           _selectedItem = null;
+                          _hasSearchResults = false;
+                          _isSearchingItem = false;
                         });
-                        _hideOverlay();
+                        _itemSubSearchController.clear();
                         Provider.of<SalesOrderProvider>(context, listen: false)
                             .clearItemSearch();
-                      },
-                    )
-                        : null,
-                    border: InputBorder.none,
-                    contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                  ),
-                  // onChanged: (query) async {
-                  //   _markDirty();
-                  //   if (query.isEmpty) {
-                  //     setState(() {
-                  //       _itemSelected = false;
-                  //       _selectedItem = null;
-                  //     });
-                  //     _hideOverlay();
-                  //     Provider.of<SalesOrderProvider>(context, listen: false)
-                  //         .clearItemSearch();
-                  //   } else {
-                  //     await _searchItemList(query);
-                  //     final provider =
-                  //     Provider.of<SalesOrderProvider>(context, listen: false);
-                  //     _showOverlay(context, provider.itemListModel?.data ?? []);
-                  //   }
-                  // },
-                  onChanged: (query) async {
-                    _markDirty();
+                        return;
+                      }
 
-                    if (query.isEmpty) {
-                      setState(() {
-                        _itemSelected = false;
-                        _selectedItem = null;
+                      // ✅ Auto search after 500ms pause in typing
+                      _searchDebounce = Timer(const Duration(milliseconds: 500), () async {
+                        final trimmed = query.trim();
+                        if (trimmed.isEmpty || !mounted) return;
+
+                        // _itemSearchFocusNode.unfocus();
+                        setState(() => _isSearchingItem = true);
+
+                        await _searchItemList(trimmed);
+                        if (!mounted) return;
+
+                        final provider =
+                        Provider.of<SalesOrderProvider>(context, listen: false);
+                        _itemSubSearchController.clear();
+                        provider.subSearchItems('');
+
+                        setState(() {
+                          _isSearchingItem = false;
+                          _hasSearchResults = provider.displayItems.isNotEmpty;
+                        });
                       });
+                    },
+                    onSubmitted: (query) async {
+                      // ✅ Cancel debounce and search immediately on Enter
+                      _searchDebounce?.cancel();
+                      final trimmed = query.trim();
+                      if (trimmed.isEmpty) return;
 
-                      _hideOverlay();
+                      _itemSearchFocusNode.unfocus();
+                      setState(() => _isSearchingItem = true);
 
-                      Provider.of<SalesOrderProvider>(
-                        context,
-                        listen: false,
-                      ).clearItemSearch();
-                    } else {
-                      await _searchItemList(query);
-
+                      await _searchItemList(trimmed);
                       if (!mounted) return;
 
                       final provider =
-                      Provider.of<SalesOrderProvider>(
-                        context,
-                        listen: false,
-                      );
+                      Provider.of<SalesOrderProvider>(context, listen: false);
+                      _itemSubSearchController.clear();
+                      provider.subSearchItems('');
 
-                      _showOverlay(
-                        context,
-                        provider.itemListModel?.data ?? [],
-                      );
-                    }
-                  },
-                  onEditingComplete: () => _itemSearchFocusNode.unfocus(),
-                  // ❌ remove onTapOutside to prevent unwanted closing
+                      setState(() {
+                        _isSearchingItem = false;
+                        _hasSearchResults = provider.displayItems.isNotEmpty;
+                      });
+                    },
+                  ),
                 ),
-              ),
-            ),
 
+                // ── Results panel unchanged below ──
+                if (_hasSearchResults) ...[
+                  const SizedBox(height: 6),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.grey[50],
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.grey.shade300),
+                    ),
+                    child: TextField(
+                      controller: _itemSubSearchController,
+                      decoration: InputDecoration(
+                        hintText: 'Filter results...',
+                        prefixIcon:
+                        const Icon(Icons.filter_list, size: 18, color: Colors.grey),
+                        suffixIcon: _itemSubSearchController.text.isNotEmpty
+                            ? IconButton(
+                          icon: const Icon(Icons.clear, size: 18),
+                          onPressed: () {
+                            _itemSubSearchController.clear();
+                            setState(() {});
+                            Provider.of<SalesOrderProvider>(context, listen: false)
+                                .subSearchItems('');
+                          },
+                        )
+                            : null,
+                        border: InputBorder.none,
+                        contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      ),
+                      onChanged: (query) {
+                        setState(() {});
+                        Provider.of<SalesOrderProvider>(context, listen: false)
+                            .subSearchItems(query);
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+
+                  // ── Results list (inline, scrollable, fixed height) ──
+                  Consumer<SalesOrderProvider>(
+                    builder: (context, provider, _) {
+                      final items = provider.displayItems;
+
+                      if (provider.isLoadingItem) {
+                        return const Padding(
+                          padding: EdgeInsets.all(16),
+                          child: Center(child: CircularProgressIndicator()),
+                        );
+                      }
+
+                      if (items.isEmpty) {
+                        return Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: Colors.grey[50],
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: Colors.grey.shade200),
+                          ),
+                          child: const Center(
+                            child: Text(
+                              'No items found',
+                              style: TextStyle(color: Colors.grey),
+                            ),
+                          ),
+                        );
+                      }
+
+                      return Container(
+                        constraints: const BoxConstraints(maxHeight: 320),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.grey.shade200),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.06),
+                              blurRadius: 6,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: ListView.separated(
+                            shrinkWrap: true,
+                            itemCount: items.length,
+                            separatorBuilder: (_, __) =>
+                            const Divider(height: 1, indent: 16, endIndent: 16),
+                            itemBuilder: (context, index) {
+                              final item = items[index];
+                              final actual = item.actualQty ?? 0;
+                              final reserved = item.reservedQty ?? 0;
+                              final available = actual - reserved;
+
+                              return Material(
+                                  color: Colors.white,
+                                  child: ListTile(
+                                dense: true,
+                                title: Text(
+                                  item.itemName ?? '',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  item.itemCode ?? '',
+                                  style: const TextStyle(
+                                    color: Colors.grey,
+                                    fontSize: 12,
+                                  ),
+                                ),
+
+                                    trailing: Consumer<SalesOrderProvider>(
+                                      builder: (context, provider, _) {
+                                        if (!provider.showStockQty) return const SizedBox.shrink();
+
+                                        final actual = item.actualQty ?? 0;
+                                        final reserved = item.reservedQty ?? 0;
+                                        final available = actual - reserved;
+
+                                        return SizedBox(
+                                          height: 48,
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            mainAxisAlignment: MainAxisAlignment.center,
+                                            crossAxisAlignment: CrossAxisAlignment.end,
+                                            children: [
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                                decoration: BoxDecoration(
+                                                  color: Colors.blue.shade50,
+                                                  borderRadius: BorderRadius.circular(10),
+                                                  border: Border.all(color: Colors.blue.shade200),
+                                                ),
+                                                child: Text(
+                                                  'Actual: ${actual.toStringAsFixed(0)}',
+                                                  style: TextStyle(
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: Colors.blue.shade700,
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                                decoration: BoxDecoration(
+                                                  color: available > 0 ? Colors.green.shade50 : Colors.red.shade50,
+                                                  borderRadius: BorderRadius.circular(10),
+                                                  border: Border.all(
+                                                    color: available > 0 ? Colors.green.shade200 : Colors.red.shade200,
+                                                  ),
+                                                ),
+                                                child: Text(
+                                                  'Avail: ${available.toStringAsFixed(0)}',
+                                                  style: TextStyle(
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: available > 0 ? Colors.green.shade700 : Colors.red.shade700,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                onTap: () async {
+                                  // ✅ Prevent multiple taps
+                                  if (_isItemTapInProgress) return;
+                                  setState(() => _isItemTapInProgress = true);
+
+                                  try {
+                                    setState(() {
+                                      _itemSelected = false;
+                                      _selectedItem = item.itemName;
+                                    });
+
+                                    final provider = Provider.of<SalesOrderProvider>(context, listen: false);
+
+                                    if (provider.allowMultipleItems == 0) {
+                                      final alreadyExists = provider.itemsList
+                                          .any((i) => i.itemCode == item.itemCode);
+                                      if (alreadyExists) {
+                                        Fluttertoast.showToast(
+                                          msg: "This item is already added and duplicates are not allowed.",
+                                          toastLength: Toast.LENGTH_SHORT,
+                                          gravity: ToastGravity.BOTTOM,
+                                        );
+                                        return;
+                                      }
+                                    }
+
+                                    final itemDetails = await provider.fetchItemDetail(
+                                      context: context,
+                                      itemCode: item.itemCode ?? '',
+                                      currency: _currency ?? '',
+                                      quantity: 1.0,
+                                      customerName: _selectedCustomer ?? '',
+                                    );
+
+                                    if (!mounted) return;
+
+                                    if (itemDetails != null && itemDetails['message'] != null) {
+                                      final message = itemDetails['message'];
+                                      _showAddItemDialog(
+                                        itemName: item.itemName ?? '',
+                                        itemCode: item.itemCode ?? '',
+                                        rate: message['price_list_rate'] ?? 0.0,
+                                        quantity: 1,
+                                        priceListRate: message['price_list_rate'] ?? 0.0,
+                                        discountPercentage: message['discount_percentage'] ?? 0.0,
+                                        itemTaxTemplate: message['item_tax_template'] ?? '',
+                                        lastPurchaseRate: message['last_purchase_rate'] ?? 0.0,
+                                        uom: message['uom'] ?? '',
+                                        availableQty: available,
+                                      );
+                                    } else {
+                                      Fluttertoast.showToast(msg: "Select Customer first");
+                                    }
+                                  } catch (e) {
+                                    Fluttertoast.showToast(msg: "Error fetching item details: $e");
+                                  } finally {
+                                    // ✅ Always reset the flag so next tap works
+                                    if (mounted) setState(() => _isItemTapInProgress = false);
+                                  }
+                                },
+                                  )
+                              );
+                            },
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ],
+            ),
 // ✅ Item search results
             const SizedBox(height: 10),
 
@@ -1571,9 +1591,78 @@ class SalesOrderScreenState extends State<SalesOrderScreen> {
                                       ),
                                       const SizedBox(height: 4),
 
+//                                       Container(
+//                                         padding: const EdgeInsets.symmetric(
+//                                             horizontal: 6, vertical: 2),
+//                                         decoration: BoxDecoration(
+//                                           color: Colors.grey[100],
+//                                           borderRadius: BorderRadius.circular(4),
+//                                         ),
+//                                         child: Text(
+//                                           item.itemCode,
+//                                           style: TextStyle(
+//                                             fontSize: 10,
+//                                             color: Colors.grey[700],
+//                                             fontWeight: FontWeight.w500,
+//                                           ),
+//                                         ),
+//                                       ),
+//                                       const SizedBox(height: 4),
+//
+//                                         // 👇 Qty × Rate with UOM badge (wraps to next line if space is tight)
+// //                                       Wrap(
+// //                                         crossAxisAlignment: WrapCrossAlignment.center,
+// //                                         spacing: 4,
+// //                                         runSpacing: 2,
+// //                                         children: [
+// //                                           Text(
+// //                                             _fmtQty(item.quantity),
+// //                                             style: TextStyle(
+// //                                               fontSize: 11,
+// //                                               color: Colors.grey[600],
+// //                                             ),
+// //                                           ),
+// //                                           // 👇 UOM badge right after the qty — only show if present
+// //                                           if (item.uom != null && item.uom!.isNotEmpty)
+// //                                             Container(
+// //                                               padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+// //                                               decoration: BoxDecoration(
+// //                                                 color: Colors.blue[50],
+// //                                                 borderRadius: BorderRadius.circular(4),
+// //                                                 border: Border.all(color: Colors.blue[200]!),
+// //                                               ),
+// //                                               child: Text(
+// //                                                 item.uom!,
+// //                                                 style: TextStyle(
+// //                                                   fontSize: 10,
+// //                                                   color: Colors.blue[700],
+// //                                                   fontWeight: FontWeight.w500,
+// //                                                 ),
+// //                                               ),
+// //                                             ),
+// //                                           Text(
+// //                                             '× ₹${item.rate.toStringAsFixed(2)}',
+// //                                             style: TextStyle(
+// //                                               fontSize: 11,
+// //                                               color: Colors.grey[600],
+// //                                             ),
+// //                                           ),
+// //                                         ],
+// //                                       ),
+//                                       // 👇 Qty + UOM × Rate
+//                                       Text(
+//                                         '${_fmtQty(item.quantity)}'
+//                                             '${(item.uom ?? '').isNotEmpty ? ' ${item.uom}' : ''}'
+//                                             ' × ₹${item.rate.toStringAsFixed(2)}',
+//                                         style: TextStyle(
+//                                           fontSize: 11,
+//                                           color: Colors.grey[600],
+//                                         ),
+//                                       ),
+                                      // 👇 Item code (left) + Qty UOM × Rate (right), same line
+// 👇 Item code
                                       Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 6, vertical: 2),
+                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                         decoration: BoxDecoration(
                                           color: Colors.grey[100],
                                           borderRadius: BorderRadius.circular(4),
@@ -1589,41 +1678,19 @@ class SalesOrderScreenState extends State<SalesOrderScreen> {
                                       ),
                                       const SizedBox(height: 4),
 
-                                      // 👇 Qty × Rate row with UOM badge inline
-                                      Row(
-                                        children: [
-                                          Text(
-                                              '${item.quantity} × ₹${item.rate.toStringAsFixed(2)}',
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              color: Colors.grey[600],
-                                            ),
+// 👇 Qty + UOM × Rate, left edge matches the item code text
+                                      Padding(
+                                        padding: const EdgeInsets.only(left: 6),
+                                        child: Text(
+                                          '${_fmtQty(item.quantity)}'
+                                              '${(item.uom ?? '').isNotEmpty ? ' ${item.uom}' : ''}'
+                                              ' × ₹${item.rate.toStringAsFixed(2)}',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: Colors.grey[600],
                                           ),
-                                          // 👇 UOM badge — only show if present
-                                          if (item.uom != null && item.uom!.isNotEmpty) ...[
-                                            const SizedBox(width: 6),
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(
-                                                  horizontal: 5, vertical: 1),
-                                              decoration: BoxDecoration(
-                                                color: Colors.blue[50],
-                                                borderRadius: BorderRadius.circular(4),
-                                                border: Border.all(
-                                                    color: Colors.blue[200]!),
-                                              ),
-                                              child: Text(
-                                                item.uom!,
-                                                style: TextStyle(
-                                                  fontSize: 10,
-                                                  color: Colors.blue[700],
-                                                  fontWeight: FontWeight.w500,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ],
+                                        ),
                                       ),
-
                                       if (discount > 0)
                                         Padding(
                                           padding: const EdgeInsets.only(top: 2),
@@ -2047,53 +2114,73 @@ class SalesOrderScreenState extends State<SalesOrderScreen> {
     );
   }
 
+
   void _showEditDialog(BuildContext context, int index,
       SalesOrderProvider provider, final VoidCallback onCancel) async {
+    // ✅ Prevent multiple simultaneous edit dialogs
+    if (_isEditDialogShowing) return;
+    _isEditDialogShowing = true;
 
-    final item = provider.itemsList[index];
+    try {
+      final item = provider.itemsList[index];
 
-    /// 🔥 Fetch full details (IMPORTANT)
-    final details = await provider.fetchItemDetail(
-      context: context,
-      itemCode: item.itemCode,
-      currency: _currency ?? '',
-      quantity: item.quantity,
-      customerName: _selectedCustomer ?? '',
-    );
-
-    final message = details?["message"];
-
-    final lastPurchaseRate =
-        message?["last_purchase_rate"] ?? item.lastPurchaseRate;
-
-    final itemTaxTemplate =
-        message?["item_tax_template"] ?? item.itemTaxTemplate;
-    // ✅ Fetch available qty for this item
-    final qtyMap = await provider.fetchItemActualQty(item.itemCode);  // or your API service call
-    final actualQty = qtyMap['${item.itemCode}__actual'] ?? 0.0;
-    final reservedQty = qtyMap['${item.itemCode}__reserved'] ?? 0.0;
-    final availableQty = actualQty - reservedQty;
-    showDialog(
-      context: context,
-      builder: (context) => AddItemDialog(
-        itemName: item.name,
+      /// 🔥 Fetch full details (IMPORTANT)
+      final details = await provider.fetchItemDetail(
+        context: context,
         itemCode: item.itemCode,
-        rate: item.rate,
+        currency: _currency ?? '',
         quantity: item.quantity,
-        priceListRate: item.priceListRate ?? item.rate,
-        discountPercentage: item.discountPercentage ?? 0.0,
-        itemTaxTemplate: itemTaxTemplate,
-        lastPurchaseRate: lastPurchaseRate,
-        isEdit: true,
-        editIndex: index,// ✅ IMPORTANT
-        onCancel: onCancel,
-        uom: item.uom ?? '',   // 👈 this must be here
-        availableQty: availableQty,
-        onItemAdded: (rate, qty) {
-          _markDirty(); // ✅ THIS FIXES YOUR MAIN ISSUE
-        },
-      ),
-    );
+        customerName: _selectedCustomer ?? '',
+      );
+
+      if (!mounted) return; // 👈 bail if widget was disposed during the await
+
+      final message = details?["message"];
+
+      final lastPurchaseRate =
+          message?["last_purchase_rate"] ?? item.lastPurchaseRate;
+
+      final itemTaxTemplate =
+          message?["item_tax_template"] ?? item.itemTaxTemplate;
+
+      final qtyMap = await provider.fetchItemActualQty(item.itemCode);
+
+      if (!mounted) return; // 👈 bail again after the second await
+
+      final actualQty = qtyMap['${item.itemCode}__actual'] ?? 0.0;
+      final reservedQty = qtyMap['${item.itemCode}__reserved'] ?? 0.0;
+      final availableQty = actualQty - reservedQty;
+
+      await showDialog(
+        context: context,
+        builder: (context) => AddItemDialog(
+          itemName: item.name,
+          itemCode: item.itemCode,
+          rate: item.rate,
+          quantity: item.quantity,
+          priceListRate: item.priceListRate ?? item.rate,
+          discountPercentage: item.discountPercentage ?? 0.0,
+          itemTaxTemplate: itemTaxTemplate,
+          lastPurchaseRate: lastPurchaseRate,
+          isEdit: true,
+          editIndex: index,
+          onCancel: onCancel,
+          uom: item.uom ?? '',
+          availableQty: availableQty,
+          onItemAdded: (rate, qty) {
+            _markDirty();
+          },
+        ),
+      );
+    } finally {
+      // ✅ Always reset, whether dialog closed normally, cancelled, or an
+      // exception/early-return happened above
+      if (mounted) {
+        _isEditDialogShowing = false;
+      } else {
+        _isEditDialogShowing = false; // reset regardless — no setState needed since we're not rebuilding UI off this flag
+      }
+    }
   }
 }
 
@@ -2208,7 +2295,9 @@ class _AddItemDialogState extends State<AddItemDialog> {
         ? widget.priceListRate
         : widget.rate;
     _calculateTotal();
-    _applyDiscountCalculation();
+
+    // _applyDiscountCalculation();
+
     _rateController.addListener(_calculateTotal);
     _quantityController.addListener(_calculateTotal);
     _discountPercentageController.addListener(_applyDiscountCalculation);
@@ -2421,26 +2510,7 @@ class _AddItemDialogState extends State<AddItemDialog> {
             ),
             const SizedBox(height: 8),
 
-            // ── Rate + Quantity ─────────────────────────────────
-            // Row(
-            //   children: [
-            //     Expanded(
-            //       child: _compactField(
-            //         controller: _rateController,
-            //         focusNode: _rateFocusNode,
-            //         label: 'Rate',
-            //       ),
-            //     ),
-            //     const SizedBox(width: 8),
-            //     Expanded(
-            //       child: _compactField(
-            //         controller: _quantityController,
-            //         focusNode: _quantityFocusNode,
-            //         label: 'Quantity',
-            //       ),
-            //     ),
-            //   ],
-            // ),
+
             Row(
               children: [
                 Expanded(

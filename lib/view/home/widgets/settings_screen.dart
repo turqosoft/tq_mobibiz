@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bluetooth_printer/flutter_bluetooth_printer_library.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import 'package:sales_ordering_app/provider/provider.dart';
+import 'package:mobibiz/provider/provider.dart';
 
 import '../../../utils/app_colors.dart';
 import '../../../utils/common/common_widgets.dart';
@@ -21,6 +22,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String? _defaultWarehouse; // ✅ Add this
   final TextEditingController _warehouseController = TextEditingController();
   bool _filterBySalesPerson = true;
+  bool _showStockQty = true;
+  bool _locationTrackingEnabled = false;
+
   @override
   void initState() {
     super.initState();
@@ -28,12 +32,83 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _loadSubmitToggle();
     _loadDefaultWarehouse();
     _loadCustomerFilterToggle();// ✅ Add this
+    _loadShowStockQtyToggle();
+    _loadLocationTrackingToggle();
+    // ✅ Load sync info on screen open
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<SalesOrderProvider>().refreshTrackerPolicy();
+      Provider.of<SalesOrderProvider>(context, listen: false).loadSyncMeta();
+      Provider.of<SalesOrderProvider>(context, listen: false).loadShowStockQty();
+    });
   }
 
   @override
   void dispose() {
     _warehouseController.dispose();
     super.dispose();
+  }
+  Future<void> _handleSync(SalesOrderProvider provider) async {
+    final success = await provider.syncAllData();
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          success
+              ? 'Synced ${provider.syncedItemCount} items and ${provider.syncedCustomerCount} customers'
+              : provider.errorMessage ?? 'Sync failed',
+        ),
+        backgroundColor: success ? Colors.green : Colors.red,
+      ),
+    );
+  }
+  String _formatLastSync(DateTime? time) {
+    if (time == null) return 'Never synced';
+    final now = DateTime.now();
+    final diff = now.difference(time);
+    if (diff.inMinutes < 1) return 'Just now';
+    if (diff.inHours < 1) return '${diff.inMinutes} min ago';
+    if (diff.inDays < 1) return '${diff.inHours} hr ago';
+    return DateFormat('dd-MM-yyyy hh:mm a').format(time);
+  }
+  Future<void> _handleReset(SalesOrderProvider provider) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Reset Cached Data?'),
+        content: const Text(
+          'This will remove all locally synced items and customers. '
+              'The app will rely on live server data until you sync again. '
+              'Continue?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Reset', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    final success = await provider.resetCachedData();
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          success
+              ? 'Cached data cleared. App will use live server data.'
+              : provider.errorMessage ?? 'Failed to clear cached data',
+        ),
+        backgroundColor: success ? Colors.green : Colors.red,
+      ),
+    );
   }
   Future<void> _loadCustomerFilterToggle() async {
     final value = await _sharedPrefService.getCustomerFilterBySalesPerson();
@@ -49,6 +124,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _warehouseController.text = warehouse;
       }
     });
+  }
+  Future<void> _loadShowStockQtyToggle() async {
+    final value = await _sharedPrefService.getShowStockQty();
+    setState(() => _showStockQty = value);
+  }
+
+  Future<void> _updateShowStockQtyToggle(bool value) async {
+    await _sharedPrefService.setShowStockQty(value);
+    setState(() => _showStockQty = value);
   }
   Future<void> _updateCustomerFilterToggle(bool value) async {
     await _sharedPrefService.saveCustomerFilterBySalesPerson(value);
@@ -150,67 +234,277 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
   }
+  Future<void> _loadLocationTrackingToggle() async {
+    final value =
+    await _sharedPrefService.getLocationTrackingEnabled();
+    setState(() => _locationTrackingEnabled = value);
+  }
 
+  Future<void> _updateLocationTrackingToggle(
+      bool value,
+      ) async {
+    final provider =
+    Provider.of<SalesOrderProvider>(
+      context,
+      listen: false,
+    );
+    if (!value && provider.trackerMandatory) return;
+    if (value) {
+
+      final started =
+      await provider.startLocationTracking(
+        context,
+      );
+
+      if (!started) {
+        // Tracking did not start.
+        //
+        // Keep the toggle OFF.
+        await _sharedPrefService
+            .setLocationTrackingEnabled(false);
+
+        if (!mounted) return;
+
+        setState(() {
+          _locationTrackingEnabled = false;
+        });
+
+        ScaffoldMessenger.of(context)
+            .showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Location Tracking was not enabled. '
+                  'Please allow "Always" location permission.',
+            ),
+            backgroundColor: Colors.orange,
+            duration: Duration(seconds: 5),
+          ),
+        );
+
+        return;
+      }
+
+      // --------------------------------------------------------
+      // Tracking successfully started.
+      // --------------------------------------------------------
+
+      await _sharedPrefService
+          .setLocationTrackingEnabled(true);
+
+      if (!mounted) return;
+
+      setState(() {
+        _locationTrackingEnabled = true;
+      });
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Location tracking started.',
+          ),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } else {
+      // --------------------------------------------------------
+      // User switched tracking OFF
+      // --------------------------------------------------------
+
+      provider.stopLocationTracking();
+
+      await _sharedPrefService
+          .setLocationTrackingEnabled(false);
+
+      if (!mounted) return;
+
+      setState(() {
+        _locationTrackingEnabled = false;
+      });
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Location tracking stopped.',
+          ),
+        ),
+      );
+    }
+  }
   @override
   Widget build(BuildContext context) {
+    // final mandatory = context.watch<SalesOrderProvider>().trackerMandatory;
+    final policy = context.watch<SalesOrderProvider>().trackerPolicy;
+    final mandatory = policy.mandatory;
     return Scaffold(
       appBar: CommonAppBar(
         title: 'Settings',
-        onBackTap: () {
-          Navigator.pop(context);
-        },
+        onBackTap: () => Navigator.pop(context),
       ),
-      body: ListView(
-        children: [
-          ListTile(
-            leading: const Icon(Icons.print),
-            title: const Text("Printer"),
-            subtitle: Text(_savedPrinter ?? "No printer selected"),
-            onTap: _pickPrinter,
-            trailing: _savedPrinter != null
-                ? IconButton(
-              icon: const Icon(Icons.close, color: Colors.black),
-              onPressed: _clearPrinter,
-            )
-                : null,
-          ),
+      body: Consumer<SalesOrderProvider>(
+        builder: (context, provider, _) {
+          return ListView(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.print),
+                title: const Text("Printer"),
+                subtitle: Text(_savedPrinter ?? "No printer selected"),
+                onTap: _pickPrinter,
+                trailing: _savedPrinter != null
+                    ? IconButton(
+                  icon: const Icon(Icons.close, color: Colors.black),
+                  onPressed: _clearPrinter,
+                )
+                    : null,
+              ),
 
-          // ✅ Add Default Warehouse Setting
-          ListTile(
-            leading: const Icon(Icons.warehouse),
-            title: const Text("Default Warehouse"),
-            subtitle: Text(_defaultWarehouse ?? "No default warehouse set"),
-            onTap: _showWarehouseDialog,
-            trailing: _defaultWarehouse != null
-                ? IconButton(
-              icon: const Icon(Icons.close, color: Colors.black),
-              onPressed: _clearDefaultWarehouse,
-            )
-                : null,
-          ),
+              ListTile(
+                leading: const Icon(Icons.warehouse),
+                title: const Text("Default Warehouse"),
+                subtitle: Text(_defaultWarehouse ?? "No default warehouse set"),
+                onTap: _showWarehouseDialog,
+                trailing: _defaultWarehouse != null
+                    ? IconButton(
+                  icon: const Icon(Icons.close, color: Colors.black),
+                  onPressed: _clearDefaultWarehouse,
+                )
+                    : null,
+              ),
 
-          SwitchListTile(
-            title: const Text("Auto Submit Pick List"),
-            subtitle: const Text("If ON: Pick List will be submitted automatically"),
-            value: _autoSubmitPickList,
-            onChanged: (value) async {
-              await _updateSubmitToggle(value);
-            },
-          ),
-          SwitchListTile(
-            title: const Text("Filter Customers by Sales Person"),
-            subtitle: const Text(
-                "If ON: Only customers assigned to your Sales Person will be shown"),
-            value: _filterBySalesPerson,
-            onChanged: (value) async {
-              await _updateCustomerFilterToggle(value);
-            },
-          ),
-        ],
+              SwitchListTile(
+                title: const Text("Auto Submit Pick List"),
+                subtitle: const Text("If ON: Pick List will be submitted automatically"),
+                value: _autoSubmitPickList,
+                onChanged: (value) async => await _updateSubmitToggle(value),
+              ),
+
+              SwitchListTile(
+                title: const Text("Filter Customers by Sales Person"),
+                subtitle: const Text(
+                    "If ON: Only customers assigned to your Sales Person will be shown"),
+                value: _filterBySalesPerson,
+                onChanged: (value) async => await _updateCustomerFilterToggle(value),
+              ),
+              SwitchListTile(
+                title: const Text("Show Stock Quantity in Item Search"),
+                subtitle: const Text(
+                    "If ON: Actual and Available qty will be fetched and shown while searching items"),
+                value: _showStockQty,
+                onChanged: (value) async => await _updateShowStockQtyToggle(value),
+              ),
+
+              // SwitchListTile(
+              //   secondary: const Icon(Icons.location_on_outlined),
+              //   title: const Text("Location Tracking"),
+              //   subtitle: Text(mandatory
+              //       ? "Required by your organization. This cannot be turned off."
+              //       : "If ON: Your location is captured every 5 minutes"),
+              //   value: mandatory ? true : _locationTrackingEnabled,
+              //   onChanged: mandatory
+              //       ? null // null = disabled/read-only
+              //       : (value) async => await _updateLocationTrackingToggle(value),
+              // ),
+              SwitchListTile(
+                secondary: const Icon(Icons.location_on_outlined),
+                title: const Text("Location Tracking"),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(mandatory
+                        ? "Required by your organization. This cannot be turned off."
+                        : "If ON: Your location is captured every 5 minutes"),
+                    if (policy.hasWindow) ...[
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          const Icon(Icons.schedule, size: 16),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              'Tracking hours: ${policy.startLabel} – ${policy.endLabel}',
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        policy.isWithinWindow()
+                            ? 'Tracking is active now'
+                            : 'Outside tracking hours – location is not recorded',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: policy.isWithinWindow() ? Colors.green : Colors.grey,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                value: mandatory ? true : _locationTrackingEnabled,
+                onChanged: mandatory
+                    ? null
+                    : (value) async => await _updateLocationTrackingToggle(value),
+              ),
+              const Divider(),
+
+// ✅ Sync Items section
+              ListTile(
+                leading: const Icon(Icons.sync),
+                title: const Text("Sync Data"),
+                subtitle: Text(
+                  provider.isSyncingData
+                      ? 'Syncing... ${provider.syncedItemCount} items, ${provider.syncedCustomerCount} customers'
+                      : '${provider.syncedItemCount} items, ${provider.syncedCustomerCount} customers synced\n'
+                      'Last synced: ${_formatLastSync(provider.lastSyncTime)}',
+                ),
+                isThreeLine: !provider.isSyncingData,
+                trailing: provider.isSyncingData
+                    ? const SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+                    : IconButton(
+                  icon: const Icon(Icons.refresh),
+                  onPressed: () => _handleSync(provider),
+                ),
+                onTap: provider.isSyncingData ? null : () => _handleSync(provider),
+              ),
+
+// ✅ Reset Cached Data section
+              ListTile(
+                leading: const Icon(Icons.delete_sweep_outlined, color: Colors.red),
+                title: const Text("Reset Cached Data"),
+                subtitle: Text(
+                  provider.isResettingData
+                      ? 'Clearing cached data...'
+                      : (provider.syncedItemCount == 0 && provider.syncedCustomerCount == 0)
+                      ? 'No cached data to clear'
+                      : 'Remove all offline data and work in online-only mode',
+                ),
+                trailing: provider.isResettingData
+                    ? const SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+                    : null,
+                enabled: !provider.isResettingData &&
+                    !provider.isSyncingData &&
+                    (provider.syncedItemCount > 0 || provider.syncedCustomerCount > 0),
+                onTap: (provider.isResettingData || provider.isSyncingData)
+                    ? null
+                    : () => _handleReset(provider),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 }
+
 
 // ✅ Add Warehouse Selection Dialog
 class _WarehouseSelectionDialog extends StatefulWidget {

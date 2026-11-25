@@ -3,11 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
-import 'package:sales_ordering_app/provider/provider.dart';
-import 'package:sales_ordering_app/utils/app_colors.dart';
-import 'package:sales_ordering_app/utils/common/common_widgets.dart';
-import 'package:sales_ordering_app/view/new_Transcation/sales_order.dart';
-import 'package:sales_ordering_app/view/sales_invoice.dart/SalesInvoice.dart';
+import 'package:mobibiz/provider/provider.dart';
+import 'package:mobibiz/utils/app_colors.dart';
+import 'package:mobibiz/utils/common/common_widgets.dart';
+import 'package:mobibiz/view/new_Transcation/sales_order.dart';
+import 'package:mobibiz/view/sales_invoice.dart/SalesInvoice.dart';
 
 class SalesInvoiceCreateScreen extends StatefulWidget {
   final void Function(Future<void> Function())? onSave;
@@ -50,7 +50,7 @@ class _SalesInvoiceCreateScreenState extends State<SalesInvoiceCreateScreen> {
   final TextEditingController totalController = TextEditingController(); // NEW
   final TextEditingController postingDateController = TextEditingController();
   DateTime? _selectedPostingDate;
-
+  bool _isEditDialogShowing = false;
   bool _isDiscountExpanded = false;
   String _applyDiscountOn = 'Net Total';
   final TextEditingController _discountPercentageController = TextEditingController();
@@ -99,55 +99,6 @@ class _SalesInvoiceCreateScreenState extends State<SalesInvoiceCreateScreen> {
     super.dispose();
   }
 
-  // Future<void> _handleSave() async {
-  //   if (isSubmitting) return;
-  //
-  //   setState(() => isSubmitting = true);
-  //
-  //   final provider =
-  //   Provider.of<SalesOrderProvider>(context, listen: false);
-  //
-  //   final customerName = customerController.text.trim();
-  //   final dueDate = dueDateController.text.trim();
-  //   final items = provider.items;
-  //
-  //   if (customerName.isEmpty || dueDate.isEmpty || items.isEmpty) {
-  //     ScaffoldMessenger.of(context).showSnackBar(
-  //       const SnackBar(content: Text("Please fill all fields and add items.")),
-  //     );
-  //     setState(() => isSubmitting = false);
-  //     return;
-  //   }
-  //
-  //   final success = await provider.submitInvoice(
-  //     context,
-  //     customerName,
-  //     _selectedDueDate!,
-  //     _selectedPostingDate!,
-  //   );
-  //
-  //   if (success) {
-  //     ScaffoldMessenger.of(context).showSnackBar(
-  //       const SnackBar(
-  //         content: Text("Sales Invoice Created"),
-  //         backgroundColor: Colors.green,
-  //       ),
-  //     );
-  //
-  //     Navigator.pushReplacement(
-  //       context,
-  //       MaterialPageRoute(builder: (_) => const SalesInvoicePage()),
-  //     );
-  //   } else {
-  //     ScaffoldMessenger.of(context).showSnackBar(
-  //       SnackBar(
-  //         content: Text(provider.errorMessage ?? "Unknown error occurred"),
-  //       ),
-  //     );
-  //   }
-  //
-  //   setState(() => isSubmitting = false);
-  // }
   Future<void> _handleSave() async {
     if (isSubmitting) return;
 
@@ -317,7 +268,11 @@ void _showAddItemDialog({
 
   void _showEditDialog(BuildContext context, int index,
       SalesOrderProvider provider, final VoidCallback onCancel) async {
+// ✅ Prevent multiple simultaneous edit dialogs
+if (_isEditDialogShowing) return;
+_isEditDialogShowing = true;
 
+try {
     final item = provider.itemsList[index];
 
     /// 🔥 Fetch full details (IMPORTANT)
@@ -328,7 +283,7 @@ void _showAddItemDialog({
       quantity: item.quantity,
       customerName: _selectedCustomer ?? '',
     );
-
+if (!mounted) return;
     final message = details?["message"];
 
     final lastPurchaseRate =
@@ -339,6 +294,7 @@ void _showAddItemDialog({
     final uom = item.uom?.isNotEmpty == true    // 👈 add this
         ? item.uom!
         : (message?["uom"] ?? message?["stock_uom"] ?? '');
+if (!mounted) return;
     showDialog(
       context: context,
       builder: (context) => AddItemDialog(
@@ -361,6 +317,15 @@ void _showAddItemDialog({
         },
       ),
     );
+} finally {
+  // ✅ Always reset, whether dialog closed normally, cancelled, or an
+  // exception/early-return happened above
+  if (mounted) {
+    _isEditDialogShowing = false;
+  } else {
+    _isEditDialogShowing = false; // reset regardless — no setState needed since we're not rebuilding UI off this flag
+  }
+}
   }
 
   DateTime? _selectedDueDate;
@@ -410,7 +375,7 @@ void initState() {
   @override
   Widget build(BuildContext context) {
     final provider = Provider.of<SalesOrderProvider>(context);
-    final items = provider.itemListModel?.data ?? [];
+    // final items = provider.itemListModel?.data ?? [];
     final customerList = provider.customerSearchModel?.data ?? [];
     TextStyle labelStyle = const TextStyle(fontSize: 13, fontWeight: FontWeight.bold);
 
@@ -611,51 +576,238 @@ void initState() {
               const Divider(height: 20),
 
               /// ➕ ADD ITEM SECTION
-              const Text("Add Item", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-              const SizedBox(height: 6),
-    TapRegion(
-    onTapOutside: (_) {
-    setState(() {
-    _itemSelected = true;
-    });
-
-    _itemSearchFocusNode.unfocus();
-    },
-    child: Column(
-    children: [
-              Container(
-                height: 44,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                decoration: BoxDecoration(
-                  color: Colors.grey[200],
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: TextField(
-                  focusNode: _itemSearchFocusNode,
-                  controller: _itemSearchController,
-                  style: const TextStyle(fontSize: 14),
-                  decoration: const InputDecoration(
-                    labelText: 'Search Item',
-                    labelStyle: TextStyle(fontSize: 13),
-                    suffixIcon: Icon(Icons.search, size: 18),
-                    border: InputBorder.none,
-                    isDense: true,
-                    contentPadding: EdgeInsets.symmetric(vertical: 10),
-                  ),
-                  onChanged: (content) {
-                    setState(() => _itemSelected = false);
-                    _searchItemList(content);
-                  },
-                  onSubmitted: (query) {
-                    setState(() => _itemSelected = false);
-                    _searchItemList(query);
-                  },
-                ),
+    //           const Text("Add Item", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+    //           const SizedBox(height: 6),
+    // TapRegion(
+    // onTapOutside: (_) {
+    // setState(() {
+    // _itemSelected = true;
+    // });
+    //
+    // _itemSearchFocusNode.unfocus();
+    // },
+    // child: Column(
+    // children: [
+    //   Container(
+    //     height: 44,
+    //     padding: const EdgeInsets.symmetric(horizontal: 10),
+    //     decoration: BoxDecoration(
+    //       color: Colors.grey[200],
+    //       borderRadius: BorderRadius.circular(10),
+    //     ),
+    //     child: TextField(
+    //       focusNode: _itemSearchFocusNode,
+    //       controller: _itemSearchController,
+    //       style: const TextStyle(fontSize: 14),
+    //       textInputAction: TextInputAction.search, // ✅ shows search button on keyboard
+    //       decoration: InputDecoration(
+    //         labelText: 'Search Item',
+    //         labelStyle: const TextStyle(fontSize: 13),
+    //         suffixIcon: IconButton(               // ✅ tappable search icon
+    //           icon: const Icon(Icons.search, size: 18),
+    //           onPressed: () {
+    //             final query = _itemSearchController.text.trim();
+    //             if (query.isNotEmpty) {
+    //               setState(() => _itemSelected = false);
+    //               _searchItemList(query);
+    //             }
+    //           },
+    //         ),
+    //         border: InputBorder.none,
+    //         isDense: true,
+    //         contentPadding: const EdgeInsets.symmetric(vertical: 10),
+    //       ),
+    //       // ✅ removed onChanged — no longer searches on every keystroke
+    //       onSubmitted: (query) {
+    //         if (query.trim().isNotEmpty) {
+    //           setState(() => _itemSelected = false);
+    //           _searchItemList(query.trim());
+    //         }
+    //       },
+    //     ),
+    //   ),
+    //
+    //           /// 📋 ITEM DROPDOWN LIST
+    //           if (!_itemSelected && items.isNotEmpty)
+    //             Container(
+    //               constraints: const BoxConstraints(maxHeight: 180),
+    //               margin: const EdgeInsets.only(top: 4),
+    //               decoration: BoxDecoration(
+    //                 color: Colors.white,
+    //                 border: Border.all(color: Colors.grey[300]!),
+    //                 borderRadius: BorderRadius.circular(8),
+    //               ),
+    //               child: ListView.separated(
+    //                 shrinkWrap: true,
+    //                 itemCount: items.length,
+    //                 separatorBuilder: (_, __) => Divider(height: 1, color: Colors.grey[200]),
+    //                 itemBuilder: (context, index) {
+    //                   final item = items[index];
+    //                   return InkWell(
+    //                     onTap: () async {
+    //                       final p = Provider.of<SalesOrderProvider>(context, listen: false);
+    //                       final customer = customerController.text.trim();
+    //
+    //                       if (customer.isEmpty) {
+    //                         Fluttertoast.showToast(msg: "Please select a customer first.");
+    //                         return;
+    //                       }
+    //
+    //                       if (p.invoiceCustomerDetails == null ||
+    //                           p.invoiceCustomerDetails?["customer_name"] != customer) {
+    //                         try {
+    //                           await p.fetchCustomer(context, customer);
+    //                         } catch (_) {
+    //                           Fluttertoast.showToast(msg: "Failed to fetch customer details.");
+    //                           return;
+    //                         }
+    //                       }
+    //
+    //                       final customerDetails = p.invoiceCustomerDetails ??
+    //                           await p.fetchCustomer(context, customer);
+    //                       if (customerDetails == null) {
+    //                         Fluttertoast.showToast(msg: "Failed to load customer details.");
+    //                         return;
+    //                       }
+    //
+    //                       final priceList = p.sellingPriceList;
+    //                       if (priceList == null || priceList.isEmpty) {
+    //                         Fluttertoast.showToast(msg: "Selling Price List not configured.");
+    //                         return;
+    //                       }
+    //
+    //                       final isDuplicate = p.itemsList.any((e) => e.itemCode == item.itemCode);
+    //                       if (isDuplicate) {
+    //                         Fluttertoast.showToast(msg: "'${item.itemName}' already added.");
+    //                         return;
+    //                       }
+    //
+    //                       try {
+    //                         final itemDetails = await p.fetchItemDetail(
+    //                           context: context,
+    //                           itemCode: item.itemCode ?? '',
+    //                           currency: currency,
+    //                           quantity: 1.0,
+    //                           customerName: customer,
+    //                         );
+    //
+    //                         if (itemDetails?['message'] != null) {
+    //                           final msg = itemDetails!['message'];
+    //                           setState(() {
+    //                             _selectedItem = item.itemName;
+    //                             _itemSelected = true;
+    //                             _itemSearchController.clear();
+    //                           });
+    //                           _showAddItemDialog(
+    //                             itemName: item.itemName ?? "",
+    //                             itemCode: item.itemCode ?? "",
+    //                             rate: (msg['rate'] ?? 0).toDouble(),
+    //                             quantity: 1,
+    //                             priceListRate: (msg['price_list_rate'] ?? 0).toDouble(),
+    //                             discountPercentage: (msg['discount_percentage'] ?? 0).toDouble(),
+    //                             lastPurchaseRate: (msg['last_purchase_rate'] ?? 0).toDouble(),
+    //                             itemTaxTemplate: msg["item_tax_template"] ?? "",
+    //                             uom: msg?["uom"] ?? msg?["stock_uom"] ?? '',  // 👈 add this
+    //                             onCancel: () => setState(() {
+    //                               _selectedItem = null;
+    //                               _itemSelected = false;
+    //                             }),
+    //                           );
+    //                         } else {
+    //                           Fluttertoast.showToast(msg: "Failed to fetch item details.");
+    //                         }
+    //                       } catch (e) {
+    //                         Fluttertoast.showToast(msg: "Error fetching item: $e");
+    //                       }
+    //                     },
+    //                     child: Padding(
+    //                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    //                       child: Row(
+    //                         children: [
+    //                           Expanded(
+    //                             child: Column(
+    //                               crossAxisAlignment: CrossAxisAlignment.start,
+    //                               children: [
+    //                                 Text(item.itemName ?? '',
+    //                                     style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+    //                                 Text(item.itemCode ?? '',
+    //                                     style: TextStyle(fontSize: 11, color: Colors.grey[600])),
+    //                               ],
+    //                             ),
+    //                           ),
+    //                         ],
+    //                       ),
+    //                     ),
+    //                   );
+    //                 },
+    //               ),
+    //             ),
+    // ],
+    // ),
+    // ),
+      /// ➕ ADD ITEM SECTION
+      const Text("Add Item", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+      const SizedBox(height: 6),
+      TapRegion(
+        onTapOutside: (_) {
+          setState(() {
+            _itemSelected = true;
+          });
+          _itemSearchFocusNode.unfocus();
+        },
+        child: Column(
+          children: [
+            Container(
+              height: 44,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: Colors.grey[200],
+                borderRadius: BorderRadius.circular(10),
               ),
+              child: TextField(
+                focusNode: _itemSearchFocusNode,
+                controller: _itemSearchController,
+                style: const TextStyle(fontSize: 14),
+                decoration: const InputDecoration(
+                  labelText: 'Search Item',
+                  labelStyle: TextStyle(fontSize: 13),
+                  suffixIcon: Icon(Icons.search, size: 18),
+                  border: InputBorder.none,
+                  isDense: true,
+                  contentPadding: EdgeInsets.symmetric(vertical: 10),
+                ),
+                onChanged: (content) {
+                  final query = content.trim();
+                  setState(() => _itemSelected = false);
 
-              /// 📋 ITEM DROPDOWN LIST
-              if (!_itemSelected && items.isNotEmpty)
-                Container(
+                  if (query.isEmpty) {
+                    Provider.of<SalesOrderProvider>(context, listen: false).clearItemSearch(); // ✅
+                    return;
+                  }
+                  _searchItemList(query);
+                },
+                onSubmitted: (query) {
+                  final trimmed = query.trim();
+                  setState(() => _itemSelected = false);
+                  if (trimmed.isEmpty) {
+                    Provider.of<SalesOrderProvider>(context, listen: false).clearItemSearch();
+                    return;
+                  }
+                  _searchItemList(trimmed);
+                },
+              ),
+            ),
+
+            /// 📋 ITEM DROPDOWN LIST — ✅ now reads displayItems, wrapped in Consumer
+            Consumer<SalesOrderProvider>(
+              builder: (context, itemSearchProvider, _) {
+                final items = itemSearchProvider.displayItems; // ✅ fixed source
+
+                if (_itemSelected || items.isEmpty) {
+                  return const SizedBox.shrink();
+                }
+
+                return Container(
                   constraints: const BoxConstraints(maxHeight: 180),
                   margin: const EdgeInsets.only(top: 4),
                   decoration: BoxDecoration(
@@ -724,6 +876,7 @@ void initState() {
                                 _itemSelected = true;
                                 _itemSearchController.clear();
                               });
+                              Provider.of<SalesOrderProvider>(context, listen: false).clearItemSearch(); // ✅ add this
                               _showAddItemDialog(
                                 itemName: item.itemName ?? "",
                                 itemCode: item.itemCode ?? "",
@@ -733,7 +886,7 @@ void initState() {
                                 discountPercentage: (msg['discount_percentage'] ?? 0).toDouble(),
                                 lastPurchaseRate: (msg['last_purchase_rate'] ?? 0).toDouble(),
                                 itemTaxTemplate: msg["item_tax_template"] ?? "",
-                                uom: msg?["uom"] ?? msg?["stock_uom"] ?? '',  // 👈 add this
+                                uom: msg?["uom"] ?? msg?["stock_uom"] ?? '',
                                 onCancel: () => setState(() {
                                   _selectedItem = null;
                                   _itemSelected = false;
@@ -767,11 +920,12 @@ void initState() {
                       );
                     },
                   ),
-                ),
-    ],
-    ),
-    ),
-
+                );
+              },
+            ),
+          ],
+        ),
+      ),
               const SizedBox(height: 8),
 
               /// 📦 ITEM LIST
@@ -857,34 +1011,7 @@ void initState() {
                                         style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                                       ),
                                       const SizedBox(height: 2),
-                                      // Wrap(                        // Wrap instead of Row so it never overflows
-                                      //   spacing: 6,
-                                      //   runSpacing: 2,
-                                      //   children: [
-                                      //     if (item.itemCode != null)
-                                      //       Container(
-                                      //         padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                                      //         decoration: BoxDecoration(
-                                      //           color: Colors.grey[100],
-                                      //           borderRadius: BorderRadius.circular(3),
-                                      //         ),
-                                      //         child: Text(item.itemCode!,
-                                      //             style: TextStyle(fontSize: 10, color: Colors.grey[600])),
-                                      //       ),
-                                      //     Text(
-                                      //       '${qty.toStringAsFixed(0)} × ₹${rate.toStringAsFixed(2)}',
-                                      //       style: TextStyle(fontSize: 11, color: Colors.grey[500]),
-                                      //     ),
-                                      //     if (discount > 0)
-                                      //       Text(
-                                      //         '-${discount.toStringAsFixed(0)}%',
-                                      //         style: TextStyle(
-                                      //             fontSize: 10,
-                                      //             color: Colors.orange[600],
-                                      //             fontWeight: FontWeight.w600),
-                                      //       ),
-                                      //   ],
-                                      // ),
+
                                       Wrap(
                                         spacing: 6,
                                         runSpacing: 2,

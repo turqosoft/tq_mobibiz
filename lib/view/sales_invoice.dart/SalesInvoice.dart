@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:sales_ordering_app/utils/app_colors.dart';
-import 'package:sales_ordering_app/view/sales_invoice.dart/SalesInvoiceCreateScreen.dart';
-import 'package:sales_ordering_app/view/sales_invoice.dart/SalesInvoiceListScreen.dart';
+import 'package:mobibiz/utils/app_colors.dart';
+import 'package:mobibiz/view/sales_invoice.dart/SalesInvoiceCreateScreen.dart';
+import 'package:mobibiz/view/sales_invoice.dart/SalesInvoiceListScreen.dart';
 
 
 

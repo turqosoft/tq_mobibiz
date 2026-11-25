@@ -5,7 +5,7 @@ import 'package:latlong2/latlong.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
-import 'package:sales_ordering_app/utils/common/common_widgets.dart';
+import 'package:mobibiz/utils/common/common_widgets.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../provider/provider.dart';
@@ -275,7 +275,7 @@ class _CustomerMapScreenState extends State<CustomerMapScreen> {
               children: [
                 TileLayer(
                   urlTemplate: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-                  userAgentPackageName: 'com.example.sales_ordering_app',
+                  userAgentPackageName: 'com.turqosoft.mobibiz',
                 ),
                 MarkerLayer(
                   markers: [

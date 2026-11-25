@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:sales_ordering_app/provider/provider.dart';
+import 'package:mobibiz/provider/provider.dart';
 import '../../model/maintenance_visit_model.dart';
 import '../../utils/app_colors.dart';
 import '../../utils/common/common_widgets.dart';
@@ -584,46 +584,7 @@ class _MaintenanceVisitScreenState extends State<MaintenanceVisitScreen> {
       ));},
     );
   }
-  // Widget _dialogField({
-  //   required TextEditingController controller,
-  //   required String label,
-  //   required IconData icon,
-  //   int maxLines = 1,
-  //   bool required = false,
-  //   bool readOnly = false,
-  // }) {
-  //   return TextFormField(
-  //     controller: controller,
-  //     maxLines: maxLines,
-  //     readOnly: readOnly,
-  //     validator: required
-  //         ? (v) => (v == null || v.isEmpty) ? 'Required' : null
-  //         : null,
-  //     style: const TextStyle(fontSize: 14, color: AppColors.textColor),
-  //     decoration: InputDecoration(
-  //       labelText: label,
-  //       labelStyle: const TextStyle(fontSize: 13, color: AppColors.labelColor),
-  //       prefixIcon: Icon(icon, size: 18, color: AppColors.labelColor),
-  //       filled: true,
-  //       fillColor: AppColors.surfaceColor,
-  //       contentPadding:
-  //       const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-  //       border: OutlineInputBorder(
-  //         borderRadius: BorderRadius.circular(10),
-  //         borderSide: const BorderSide(color: AppColors.borderColor),
-  //       ),
-  //       enabledBorder: OutlineInputBorder(
-  //         borderRadius: BorderRadius.circular(10),
-  //         borderSide: const BorderSide(color: AppColors.borderColor),
-  //       ),
-  //       focusedBorder: OutlineInputBorder(
-  //         borderRadius: BorderRadius.circular(10),
-  //         borderSide:
-  //         const BorderSide(color: AppColors.primaryColor, width: 1.5),
-  //       ),
-  //     ),
-  //   );
-  // }
+
   Widget _dialogField({
     required TextEditingController controller,
     required String label,
@@ -736,7 +697,7 @@ class _MaintenanceVisitScreenState extends State<MaintenanceVisitScreen> {
         );
       } else {
         // 🔥 CREATE MODE → POST
-        await provider.createMaintenanceVisit(
+        await provider.createMaintenanceVisits(
           customer: _customerCtrl.text.trim(),
           customerName: _customerCtrl.text.trim(),
           mntcDate: formattedDate,
@@ -1095,66 +1056,7 @@ class _MaintenanceVisitScreenState extends State<MaintenanceVisitScreen> {
       ),
     );
   }
-  // Widget _sectionCard({
-  //   required String title,
-  //   required IconData icon,
-  //   required Color iconColor,
-  //   required List<Widget> children,
-  //   Widget? trailing,
-  // }) {
-  //   return Container(
-  //     decoration: BoxDecoration(
-  //       color: AppColors.cardColor,
-  //       borderRadius: BorderRadius.circular(16),
-  //       boxShadow: [
-  //         BoxShadow(
-  //             color: Colors.black.withOpacity(0.05),
-  //             blurRadius: 10,
-  //             offset: const Offset(0, 2)),
-  //       ],
-  //     ),
-  //     child: Column(
-  //       crossAxisAlignment: CrossAxisAlignment.start,
-  //       children: [
-  //         // Section header
-  //         Padding(
-  //           padding: const EdgeInsets.fromLTRB(16, 14, 12, 12),
-  //           child: Row(
-  //             children: [
-  //               Container(
-  //                 padding: const EdgeInsets.all(6),
-  //                 decoration: BoxDecoration(
-  //                   color: iconColor.withOpacity(0.1),
-  //                   borderRadius: BorderRadius.circular(8),
-  //                 ),
-  //                 child: Icon(icon, color: iconColor, size: 16),
-  //               ),
-  //               const SizedBox(width: 10),
-  //               Text(
-  //                 title,
-  //                 style: const TextStyle(
-  //                   fontSize: 15,
-  //                   fontWeight: FontWeight.w700,
-  //                   color: AppColors.textColor,
-  //                 ),
-  //               ),
-  //               const Spacer(),
-  //               if (trailing != null) trailing,
-  //             ],
-  //           ),
-  //         ),
-  //         const Divider(height: 1, thickness: 1, color: AppColors.borderColor),
-  //         Padding(
-  //           padding: const EdgeInsets.all(16),
-  //           child: Column(
-  //             crossAxisAlignment: CrossAxisAlignment.start,
-  //             children: children,
-  //           ),
-  //         ),
-  //       ],
-  //     ),
-  //   );
-  // }
+
   Widget _sectionCard({
     required String title,
     required IconData icon,
@@ -1233,57 +1135,6 @@ class _MaintenanceVisitScreenState extends State<MaintenanceVisitScreen> {
     );
   }
 
-  // Widget _buildTapField({
-  //   required String label,
-  //   required IconData icon,
-  //   required String? value,
-  //   required String hint,
-  //   required VoidCallback onTap,
-  // }) {
-  //   return GestureDetector(
-  //     onTap: onTap,
-  //     child: Container(
-  //       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
-  //       decoration: BoxDecoration(
-  //         color: AppColors.surfaceColor,
-  //         borderRadius: BorderRadius.circular(10),
-  //         border: Border.all(color: AppColors.borderColor),
-  //       ),
-  //       child: Row(
-  //         children: [
-  //           Icon(icon, size: 16, color: AppColors.labelColor),
-  //           const SizedBox(width: 8),
-  //           Expanded(
-  //             child: Column(
-  //               crossAxisAlignment: CrossAxisAlignment.start,
-  //               children: [
-  //                 Text(label,
-  //                     style: const TextStyle(
-  //                         fontSize: 11, color: AppColors.labelColor)),
-  //                 const SizedBox(height: 2),
-  //                 Text(
-  //                   value ?? hint,
-  //                   style: TextStyle(
-  //                     fontSize: 13,
-  //                     color: value != null
-  //                         ? AppColors.textColor
-  //                         : Colors.grey[400],
-  //                     fontWeight: value != null
-  //                         ? FontWeight.w500
-  //                         : FontWeight.normal,
-  //                   ),
-  //                   overflow: TextOverflow.ellipsis,
-  //                 ),
-  //               ],
-  //             ),
-  //           ),
-  //           Icon(Icons.chevron_right,
-  //               size: 16, color: Colors.grey[400]),
-  //         ],
-  //       ),
-  //     ),
-  //   );
-  // }
   Widget _buildTapField({
     required String label,
     required IconData icon,

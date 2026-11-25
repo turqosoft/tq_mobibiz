@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:sales_ordering_app/provider/provider.dart';
+import 'package:mobibiz/provider/provider.dart';
 
 import '../../service/apiservices.dart';
 import '../../utils/app_colors.dart';

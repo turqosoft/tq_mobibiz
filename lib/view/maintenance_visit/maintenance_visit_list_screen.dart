@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import 'package:sales_ordering_app/provider/provider.dart';
-import 'package:sales_ordering_app/utils/common/common_widgets.dart';
+import 'package:mobibiz/provider/provider.dart';
+import 'package:mobibiz/utils/common/common_widgets.dart';
 
 import 'maintenanceVistScreen.dart';
 
@@ -45,28 +45,6 @@ class _MaintenanceVisitListScreenState
     });
   }
 
-  // List<Map<String, dynamic>> _filteredList(
-  //     List<Map<String, dynamic>> list) {
-  //   return list.where((item) {
-  //     final matchesSearch = _searchQuery.isEmpty ||
-  //         (item['name'] ?? '')
-  //             .toString()
-  //             .toLowerCase()
-  //             .contains(_searchQuery.toLowerCase()) ||
-  //         (item['customer'] ?? '')
-  //             .toString()
-  //             .toLowerCase()
-  //             .contains(_searchQuery.toLowerCase());
-  //
-  //     final matchesCompletion = _selectedCompletionStatus == null ||
-  //         item['completion_status'] == _selectedCompletionStatus;
-  //
-  //     final matchesType = _selectedMaintenanceType == null ||
-  //         item['maintenance_type'] == _selectedMaintenanceType;
-  //
-  //     return matchesSearch && matchesCompletion && matchesType;
-  //   }).toList();
-  // }
 
   List<Map<String, dynamic>> _filteredList(List<Map<String, dynamic>> list) {
     return list.where((item) {

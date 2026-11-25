@@ -31,6 +31,7 @@ class Data {
   String? transactionDate;
   double? grandTotal;
   double? roundedTotal;
+  List<String>? salesPersons;
 
   Data(
       {this.name,
@@ -41,6 +42,7 @@ class Data {
       this.transactionDate,
       this.grandTotal,
       this.roundedTotal,
+        this.salesPersons,
       });
 
   Data.fromJson(Map<String, dynamic> json) {
@@ -57,6 +59,17 @@ class Data {
     roundedTotal = (json['rounded_total'] != null)
         ? double.tryParse(json['rounded_total'].toString())
         : null;
+    // ✅ Parse and deduplicate sales_team.sales_person
+    final rawTeam = json['sales_team'] as List<dynamic>?;
+    if (rawTeam != null) {
+      final seen = <String>{};
+      salesPersons = rawTeam
+          .map((e) => e['sales_person']?.toString() ?? '')
+          .where((s) => s.isNotEmpty && seen.add(s)) // ✅ dedup via Set
+          .toList();
+    } else {
+      salesPersons = [];
+    }
   }
   double get displayTotal {
     if (roundedTotal != null && roundedTotal! > 0) {
@@ -92,8 +105,12 @@ class SalesOrderDetails {
   double? discountAmount;
   double? additionalDiscountPercentage;
   String? setWarehouse;
+  String? branch;                    // 🆕
+
   String? applyDiscountOn;
   List<SalesOrderItem>? items;
+  // List<String>? salesPersons;
+  List<SalesTeamEntry>? salesTeam;
 
   SalesOrderDetails({
     this.name,
@@ -108,19 +125,43 @@ class SalesOrderDetails {
     this.total,
     this.totalTaxesAndCharges,
     this.discountAmount,
+    this.branch,                     // 🆕
+
     this.setWarehouse,
     this.additionalDiscountPercentage,
     this.applyDiscountOn,
     this.items,
+    // this.salesPersons,
+    this.salesTeam,
   });
-
   factory SalesOrderDetails.fromJson(Map<String, dynamic> json) {
     double? _parse(dynamic v) =>
         v == null ? null : double.tryParse(v.toString());
+
+    final rawTeam = json['sales_team'] as List<dynamic>?;
+    List<SalesTeamEntry>? salesTeam;
+    if (rawTeam != null) {
+      final seen = <String>{};
+      salesTeam = rawTeam
+          .where((e) {
+        final sp = e['sales_person']?.toString() ?? '';
+        return sp.isNotEmpty && seen.add(sp);
+      })
+          .map((e) => SalesTeamEntry(
+        salesPerson: e['sales_person']?.toString() ?? '',
+        allocatedPercentage: e['allocated_percentage'] != null
+            ? double.tryParse(e['allocated_percentage'].toString())
+            : null,
+      ))
+          .toList();
+    }
+
     return SalesOrderDetails(
       name: json['name'],
       customer: json['customer'],
       setWarehouse: json['set_warehouse'],
+      branch: json['branch'],        // 🆕
+
       customerName: json['customer_name'],
       deliveryDate: json['delivery_date'],
       transactionDate: json['transaction_date'],
@@ -146,8 +187,11 @@ class SalesOrderDetails {
           ?.map((e) => SalesOrderItem.fromJson(e))
           .toList() ??
           [],
+      // salesPersons: salesPersons, // ✅
+      salesTeam: salesTeam,
     );
   }
+
   double get displayTotal {
     if (roundedTotal != null && roundedTotal! > 0) {
       return roundedTotal!;
@@ -155,7 +199,12 @@ class SalesOrderDetails {
     return grandTotal ?? 0.0;
   }
 }
+class SalesTeamEntry {
+  final String salesPerson;
+  final double? allocatedPercentage;
 
+  SalesTeamEntry({required this.salesPerson, this.allocatedPercentage});
+}
 
 class SalesOrderItem {
   String? rowName;

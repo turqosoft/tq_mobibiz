@@ -1,63 +1,60 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-// import 'dart:nativewrappers/_internal/vm/lib/typed_data_patch.dart';
 import 'package:dio/dio.dart';
 import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
 import 'package:file_picker/file_picker.dart';
 import 'dart:typed_data';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_bluetooth_printer/flutter_bluetooth_printer.dart' hide CapabilityProfile, Generator, PaperSize;
-import 'package:fluttertoast/fluttertoast.dart';
 import 'package:image/image.dart' as img;
 import 'package:flutter/material.dart';
-// import 'package:flutter_bluetooth_printer/flutter_bluetooth_printer_library.dart' hide CapabilityProfile, Generator, PaperSize;
 import 'package:intl/intl.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
-// import 'package:open_filex/open_filex.dart';
-// import 'package:intl/intl.dart';
-import 'package:sales_ordering_app/model/attendance_model.dart';
-import 'package:sales_ordering_app/model/brand_list_response.dart';
-import 'package:sales_ordering_app/model/category_list_model.dart';
-import 'package:sales_ordering_app/model/checkin_checkout_model.dart';
-import 'package:sales_ordering_app/model/class_group_list_model.dart';
-import 'package:sales_ordering_app/model/current_stock_response.dart';
-import 'package:sales_ordering_app/model/customer_details.dart';
-import 'package:sales_ordering_app/model/customer_list_model.dart';
-import 'package:sales_ordering_app/model/customer_list_model.dart' as customer_models;
-import 'package:sales_ordering_app/model/employee_details.dart';
-import 'package:sales_ordering_app/model/get_payement_receipt_model.dart';
-import 'package:sales_ordering_app/model/get_sales_invoice_response.dart';
-import 'package:sales_ordering_app/model/get_sales_order_response.dart';
-import 'package:sales_ordering_app/model/home_tile_response.dart';
-import 'package:sales_ordering_app/model/item_list_model.dart';
-import 'package:sales_ordering_app/model/login_model.dart';
-import 'package:sales_ordering_app/model/material_demand_model.dart';
-import 'package:sales_ordering_app/model/material_request_model.dart';
-import 'package:sales_ordering_app/model/mode_of_payement.dart';
-import 'package:sales_ordering_app/model/payment_type_paid_to_response.dart';
-import 'package:sales_ordering_app/model/purchase_receipt_model.dart';
-import 'package:sales_ordering_app/model/recipet_model.dart';
-import 'package:sales_ordering_app/model/sales_order_response.dart' hide Items;
-import 'package:sales_ordering_app/model/supplier_pricing_model.dart';
-import 'package:sales_ordering_app/model/user_details_model.dart';
-import 'package:sales_ordering_app/service/apiservices.dart';
-import 'package:sales_ordering_app/utils/sharedpreference.dart';
-import 'package:sales_ordering_app/view/new_Transcation/sales_order.dart';
+import 'package:mobibiz/model/attendance_model.dart';
+import 'package:mobibiz/model/brand_list_response.dart';
+import 'package:mobibiz/model/category_list_model.dart';
+import 'package:mobibiz/model/checkin_checkout_model.dart';
+import 'package:mobibiz/model/class_group_list_model.dart';
+import 'package:mobibiz/model/current_stock_response.dart';
+import 'package:mobibiz/model/customer_details.dart';
+import 'package:mobibiz/model/customer_list_model.dart';
+import 'package:mobibiz/model/customer_list_model.dart' as customer_models;
+import 'package:mobibiz/model/employee_details.dart';
+import 'package:mobibiz/model/get_payement_receipt_model.dart';
+import 'package:mobibiz/model/get_sales_invoice_response.dart';
+import 'package:mobibiz/model/get_sales_order_response.dart';
+import 'package:mobibiz/model/home_tile_response.dart';
+import 'package:mobibiz/model/item_list_model.dart';
+import 'package:mobibiz/model/login_model.dart';
+import 'package:mobibiz/model/material_demand_model.dart';
+import 'package:mobibiz/model/material_request_model.dart';
+import 'package:mobibiz/model/mode_of_payement.dart';
+import 'package:mobibiz/model/payment_type_paid_to_response.dart';
+import 'package:mobibiz/model/purchase_receipt_model.dart';
+import 'package:mobibiz/model/recipet_model.dart';
+import 'package:mobibiz/model/sales_order_response.dart' hide Items;
+import 'package:mobibiz/model/supplier_pricing_model.dart';
+import 'package:mobibiz/model/user_details_model.dart';
+import 'package:mobibiz/service/apiservices.dart';
+import 'package:mobibiz/utils/sharedpreference.dart';
+import 'package:mobibiz/view/new_Transcation/sales_order.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../database/database_helper.dart';
 import '../model/create_quotation_response.dart';
 import '../model/get_quotation_response.dart';
 import '../model/payment_entry.dart';
 import '../model/pos_invoice_model.dart';
-
-// import 'dart:typed_data';
-
+import '../utils/common/location_tracking_service.dart';
+import '../utils/common/tracker_policy.dart';
 import '../utils/invoice_formatter.dart';
-import 'package:sales_ordering_app/model/customer_list_model.dart' as customer;
+import 'package:mobibiz/model/customer_list_model.dart' as customer;
 import 'package:image_picker/image_picker.dart';
 
+import '../view/current_stock/current_stock_list.dart';
+import '../view/new_Transcation/variant_matrix_sheets.dart';
 import '../view/sales_manager/performance/performanceReportBuilder.dart';
 
 
@@ -82,12 +79,9 @@ class SalesOrderProvider extends ChangeNotifier {
   }
 
   String get domain => _domain;
-  // String get baseHost => 'https://$_domain.frappe.cloud';  // ✅ full host from provider
   String get baseHost {
-    // Derives from the same URL used to build _apiService
-    // so it stays in sync if you switch between frappe.cloud and self-hosted
     final base = _apiService?.baseUrl ?? '';
-    return base.replaceAll('/api', ''); // strips /api → "https://mycompany.frappe.cloud"
+    return base.replaceAll('/api', '');
   }
   void setDomain(String domain) {
     _domain = domain;
@@ -1093,6 +1087,8 @@ Future<List<Map<String, String>>> fetchItems(String query) async {
 
 
 //mtq search
+  bool _hasMoreData = true; // Flag to indicate if there is more data to load
+  bool get hasMoreData => _hasMoreData;
 
 //mtq wh search
 Future<List<String>> fetchWarehouseCodes(String query) async {
@@ -1102,250 +1098,9 @@ Future<List<String>> fetchWarehouseCodes(String query) async {
   return await _apiService!.fetchWarehouseCodes(query);
 }
 //mtq wh search
-Future<String?> getEmployeeName(BuildContext context, String employeeId) async {
-  return await _apiService!.fetchEmployeeName(context, employeeId);
-}
-
-
-//job card list
-
-List<dynamic>? _jobCards = [];
-bool _isJobCardsLoading = false;
-bool _hasMoreJobCards = true; // Flag to indicate if there is more data to load
-
-List<dynamic>? get jobCards => _jobCards;
-bool get isJobCardsLoading => _isJobCardsLoading;
-bool get hasMoreJobCards => _hasMoreJobCards;
-
-Future<void> fetchJobCards(BuildContext context) async {
-  if (_isJobCardsLoading || !_hasMoreJobCards) return;
-
-  _isJobCardsLoading = true;
-  _hasError = false;
-  _errorMessage = null;
-  notifyListeners();
-
-  try {
-    List<dynamic>? newJobCards = await _apiService!.fetchJobCards(
-      context,
-      _limitStart,
-      _limitPageLength,
-    );
-
-    if (newJobCards != null && newJobCards.isNotEmpty) {
-      _jobCards!.addAll(newJobCards);
-      _limitStart += _limitPageLength;
-    } else {
-      _hasMoreJobCards = false; // No more data to load
-    }
-  } catch (e) {
-    _hasError = true; // Only set error for network or API issues
-    _errorMessage = e.toString();
-  } finally {
-    _isJobCardsLoading = false;
-    notifyListeners();
-  }
-}
-
-Future<void> refreshJobCards(BuildContext context) async {
-  _jobCards = [];
-  _limitStart = 0;
-  _hasMoreJobCards = true; // Reset pagination control
-  await fetchJobCards(context);
-}
-
-//job card list
-
-//job card detail
-
-Future<Map<String, dynamic>?> getJobCardDetails(
-    BuildContext context, String jobCardName) async {
-  try {
-    return await _apiService!.fetchJobCardDetails(context, jobCardName);
-  } catch (e) {
-    debugPrint('Error fetching job card details: $e');
-    return null;
-  }
-}
-
-//job card detail
-//jm
-Future<bool> submitMaterialTransfer(
-    BuildContext context, Map<String, dynamic> materialTransferData) async {
-  _isJobCardsLoading = true;
-  _hasError = false;
-  _errorMessage = null;
-  notifyListeners();
-
-  try {
-    final success = await _apiService!.submitMaterialTransfer(
-      context,
-      materialTransferData,
-    );
-
-    if (success) {
-      debugPrint('Material Transfer successfully submitted.');
-      return true;
-    } else {
-      debugPrint('Material Transfer submission failed.');
-      return false;
-    }
-  } catch (e) {
-    _hasError = true; // Indicate an error occurred
-    _errorMessage = e.toString();
-    debugPrint('Error in provider submitMaterialTransfer: $e');
-    return false;
-  } finally {
-    _isJobCardsLoading = false;
-    notifyListeners();
-  }
-}
- 
-//jm
-
-
-//search employee
-List<dynamic>? _employees = [];
-bool _isEmployeesLoading = false;
-
-List<dynamic>? get employees => _employees;
-bool get isEmployeesLoading => _isEmployeesLoading;
-
-Future<void> searchEmployees(BuildContext context, String query) async {
-  _isEmployeesLoading = true;
-  notifyListeners();
-
-  try {
-    _employees = await _apiService!.fetchEmployees(context, query);
-  } catch (e) {
-    debugPrint('Error fetching employees: $e');
-    _employees = [];
-  } finally {
-    _isEmployeesLoading = false;
-    notifyListeners();
-  }
-}
-
-
-//up employee
-Future<void> updateJobCardEmployees(BuildContext context, String jobCardName, List<dynamic> employees) async {
-  try {
-    final payload = {
-      "data": {"employee": employees.map((e) => {"employee": e['employee']}).toList()}
-    };
-    await _apiService!.updateJobCard(context, jobCardName, payload);
-    notifyListeners();
-  } catch (e) {
-    debugPrint('Error updating job card employees: $e');
-  }
-}
-
-//up employee
-
-//work order list
-
-  List<dynamic>? _workOrders = [];
-  bool _isWorkOrdersLoading = false;
-
-
-  bool _hasMoreData = true; // Flag to indicate if there is more data to load
-
-  List<dynamic>? get workOrders => _workOrders;
-  bool get isWorkOrdersLoading => _isWorkOrdersLoading;
-
-  bool get hasMoreData => _hasMoreData;
-
-  Future<void> fetchWorkOrders(BuildContext context) async {
-    if (_isWorkOrdersLoading || !_hasMoreData) return;
-
-    _isWorkOrdersLoading = true;
-    _hasError = false;
-    _errorMessage = null;
-    notifyListeners();
-
-    try {
-      List<dynamic>? newOrders = await _apiService!.fetchWorkOrders(
-        context,
-        _limitStart,
-        _limitPageLength,
-      );
-
-      if (newOrders != null && newOrders.isNotEmpty) {
-        _workOrders!.addAll(newOrders);
-        _limitStart += _limitPageLength;
-      } else {
-        _hasMoreData = false; // No more data to load
-      }
-    } catch (e) {
-      _hasError = true; // Only set error for network or API issues
-      _errorMessage = e.toString();
-    } finally {
-      _isWorkOrdersLoading = false;
-      notifyListeners();
-    }
-  }
-
-  Future<void> refreshWorkOrders(BuildContext context) async {
-    _workOrders = [];
-    _limitStart = 0;
-    _hasMoreData = true; // Reset pagination control
-    await fetchWorkOrders(context);
-  }
-
-//work order list
-
-//wk count
-
-int _workOrderCount = 0;
-bool _isWorkOrderCountLoading = false;
-
-int get workOrderCount => _workOrderCount;
-bool get isWorkOrderCountLoading => _isWorkOrderCountLoading;
-
-
-Future<void> fetchWorkOrderCount(BuildContext context, {String? searchQuery}) async {
-  _isWorkOrderCountLoading = true;
-  notifyListeners();
-
-  try {
-    _workOrderCount = await _apiService!.fetchWorkOrderCount(context, searchQuery: searchQuery);
-  } catch (e) {
-    _workOrderCount = 0;
-  } finally {
-    _isWorkOrderCountLoading = false;
-    notifyListeners();
-  }
-}
-
-
-//wk count
-
-//work order search
-
-Future<void> searchWorkOrders(
-    BuildContext context, String? searchQuery) async {
-  _isWorkOrdersLoading = true;
-  notifyListeners();
-
-  try {
-    final results = await _apiService!.searchWorkOrders(
-      context,
-      searchQuery,
-    );
-
-    _workOrders = results ?? [];
-  } catch (e) {
-    _workOrders = [];
-    debugPrint('Search error: $e');
-  } finally {
-    _isWorkOrdersLoading = false;
-    notifyListeners();
-  }
-}
-
-
-
-//work order search
+// Future<String?> getEmployeeName(BuildContext context, String employeeId) async {
+//   return await _apiService!.fetchEmployeeName(context, employeeId);
+// }
 
 //material demand
 Future<List<dynamic>?> fetchMaterialDemands(
@@ -2727,62 +2482,152 @@ Future<void> fetchPurchaseRequestDetails(String purchaseRequestName) async {
 
   //pick item
 //purchase receipt
-  List<dynamic> _purchaseReceipts = [];
-
-  List<dynamic> get purchaseReceipts => _purchaseReceipts;
-
-Future<void> fetchPurchaseReceipts(BuildContext context) async {
-  if (_apiService == null) {
-    debugPrint("API Service is not initialized!");
-    return;
-  }
-
-  _isLoading = true;
-  notifyListeners();
-
-  try {
-    debugPrint("Fetching purchase receipts...");
-    final receipts = await _apiService!.fetchPurchaseOrders(context);
-
-    if (receipts != null) {
-      debugPrint("Fetched ${receipts.length} purchase receipts");
-
-      // Sort by 'name' in descending order
-      receipts.sort((a, b) => b['name'].compareTo(a['name']));
-
-      _purchaseReceipts = receipts;
-    } else {
-      debugPrint("No purchase receipts found");
-    }
-  } catch (e) {
-    debugPrint("Error fetching purchase receipts: $e");
-  }
-
-  _isLoading = false;
-  notifyListeners();
-}
-
-// Future<dynamic> createPurchaseReceipt(BuildContext context, PurchaseReceipt receipt) async {
+//   List<dynamic> _purchaseReceipts = [];
+//
+//   List<dynamic> get purchaseReceipts => _purchaseReceipts;
+//
+// Future<void> fetchPurchaseReceipts(BuildContext context) async {
+//   if (_apiService == null) {
+//     debugPrint("API Service is not initialized!");
+//     return;
+//   }
+//
 //   _isLoading = true;
 //   notifyListeners();
 //
 //   try {
-//     final result = await _apiService!.createPurchaseReceipt(context, receipt.toJson());
+//     debugPrint("Fetching purchase receipts...");
+//     final receipts = await _apiService!.fetchPurchaseOrders(context);
 //
-//     if (result == true) {
-//       await fetchPurchaseReceipts(context); // ✅ Refresh list on success
+//     if (receipts != null) {
+//       debugPrint("Fetched ${receipts.length} purchase receipts");
+//
+//       // Sort by 'name' in descending order
+//       receipts.sort((a, b) => b['name'].compareTo(a['name']));
+//
+//       _purchaseReceipts = receipts;
+//     } else {
+//       debugPrint("No purchase receipts found");
 //     }
-//
-//     return result; // ✅ Could be true or a String error
 //   } catch (e) {
-//     debugPrint("❌ Provider Error: $e");
-//     return "An unexpected error occurred while creating the receipt.";
-//   } finally {
-//     _isLoading = false;
-//     notifyListeners();
+//     debugPrint("Error fetching purchase receipts: $e");
 //   }
+//
+//   _isLoading = false;
+//   notifyListeners();
 // }
-// SUBMIT Purchase Receipt (docstatus = 1)
+  List<dynamic> _purchaseReceipts = [];
+  List<dynamic> get purchaseReceipts => _purchaseReceipts;
+
+  DateTime _poFromDate = DateTime.now();
+  DateTime _poToDate = DateTime.now();
+
+  DateTime get poFromDate => _poFromDate;
+  DateTime get poToDate => _poToDate;
+
+  void setPoDateRange(DateTime from, DateTime to) {
+    _poFromDate = from;
+    _poToDate = to;
+    notifyListeners();
+  }
+
+  // Future<void> fetchPurchaseReceipts(BuildContext context, {DateTime? fromDate, DateTime? toDate}) async {
+  //   if (_apiService == null) {
+  //     debugPrint("API Service is not initialized!");
+  //     return;
+  //   }
+  //
+  //   // Update stored range if new dates are passed in
+  //   if (fromDate != null) _poFromDate  = fromDate;
+  //   if (toDate != null) _poToDate = toDate;
+  //
+  //   _isLoading = true;
+  //   notifyListeners();
+  //
+  //   try {
+  //     debugPrint("Fetching purchase receipts from $_poFromDate  to $_poToDate...");
+  //     final receipts = await _apiService!.fetchPurchaseOrders(
+  //       context,
+  //       fromDate: _poFromDate ,
+  //       toDate: _poToDate,
+  //     );
+  //
+  //     if (receipts != null) {
+  //       debugPrint("Fetched ${receipts.length} purchase receipts");
+  //
+  //       // Sort by 'name' in descending order
+  //       receipts.sort((a, b) => b['name'].compareTo(a['name']));
+  //
+  //       _purchaseReceipts = receipts;
+  //     } else {
+  //       _purchaseReceipts = []; // clear stale results on empty response
+  //       debugPrint("No purchase receipts found");
+  //     }
+  //   } catch (e) {
+  //     debugPrint("Error fetching purchase receipts: $e");
+  //   }
+  //
+  //   _isLoading = false;
+  //   notifyListeners();
+  // }
+  String? _supplierFilter; // ✅ new
+  String? get supplierFilter => _supplierFilter;
+
+  Future<void> fetchPurchaseReceipts(
+      BuildContext context, {
+        DateTime? fromDate,
+        DateTime? toDate,
+        String? supplier, // ✅ new
+      }) async {
+    if (_apiService == null) {
+      debugPrint("API Service is not initialized!");
+      return;
+    }
+
+    if (fromDate != null) _poFromDate = fromDate;
+    if (toDate != null) _poToDate = toDate;
+    _supplierFilter = supplier; // ✅ update stored filter (allow null to clear it)
+
+    _isLoading = true;
+    notifyListeners();
+
+    try {
+      debugPrint("Fetching purchase receipts from $_poFromDate to $_poToDate, supplier: $_supplierFilter...");
+      final receipts = await _apiService!.fetchPurchaseOrders(
+        context,
+        fromDate: _poFromDate,
+        toDate: _poToDate,
+        supplier: _supplierFilter, // ✅ pass through
+      );
+
+      if (receipts != null) {
+        debugPrint("Fetched ${receipts.length} purchase receipts");
+        receipts.sort((a, b) => b['name'].compareTo(a['name']));
+        _purchaseReceipts = receipts;
+      } else {
+        _purchaseReceipts = [];
+        debugPrint("No purchase receipts found");
+      }
+    } catch (e) {
+      debugPrint("Error fetching purchase receipts: $e");
+    }
+
+    _isLoading = false;
+    notifyListeners();
+  }
+  Future<List<String>> fetchSupplierList(String query) async {
+    if (_apiService == null) {
+      debugPrint("API Service is not initialized!");
+      return [];
+    }
+
+    try {
+      return await _apiService!.fetchSupplierList(query);
+    } catch (e) {
+      debugPrint("Error fetching supplier list: $e");
+      return [];
+    }
+  }
   Future<dynamic> submitPurchaseReceipt(
       BuildContext context,
       PurchaseReceipt receipt,
@@ -2793,17 +2638,15 @@ Future<void> fetchPurchaseReceipts(BuildContext context) async {
     try {
       final result = await _apiService!.createPurchaseReceipt(
         context,
-        receipt.toJson(),
-        submit: true, // 🔥 submit
+        receipt.toApiJson(),
+        submit: true,
       );
 
-      if (result == true) {
-        // refresh list
+      if (result is Map && result["success"] == true) {
         await fetchPurchaseReceipts(context);
       }
 
-      return result; // true or String error message
-
+      return result; // now can be Map, or String error
     } catch (e) {
       debugPrint("❌ Provider Error: $e");
       return "An unexpected error occurred while submitting receipt.";
@@ -2813,8 +2656,6 @@ Future<void> fetchPurchaseReceipts(BuildContext context) async {
     }
   }
 
-
-// SAVE Purchase Receipt as Draft (docstatus = 0)
   Future<dynamic> savePurchaseReceipt(
       BuildContext context,
       PurchaseReceipt receipt,
@@ -2825,15 +2666,11 @@ Future<void> fetchPurchaseReceipts(BuildContext context) async {
     try {
       final result = await _apiService!.createPurchaseReceipt(
         context,
-        receipt.toJson(),
-        submit: false, // 🔥 draft
+        receipt.toApiJson(),
+        submit: false,
       );
 
-      // ⚠️ We do NOT refresh list because drafts are not shown normally
-      // but you can do it if you want
-
-      return result; // true or String error message
-
+      return result; // now can be Map, or String error
     } catch (e) {
       debugPrint("❌ Provider Error: $e");
       return "An unexpected error occurred while saving receipt.";
@@ -2844,56 +2681,95 @@ Future<void> fetchPurchaseReceipts(BuildContext context) async {
   }
 
 
-Future<Map<String, dynamic>?> fetchPurchaseOrderDetails(String purchaseOrderName) async {
-  try {
-    // ✅ Debug before making API call
-    debugPrint('🚀 Calling API to fetch Purchase Order: $purchaseOrderName');
+// Future<Map<String, dynamic>?> fetchPurchaseOrderDetails(String purchaseOrderName) async {
+//   try {
+//     // ✅ Debug before making API call
+//     debugPrint('🚀 Calling API to fetch Purchase Order: $purchaseOrderName');
+//
+//     // ✅ Fetch Purchase Order details from API
+//     final response = await _apiService!.fetchPurchaseOrderDetails(purchaseOrderName);
+//
+//     // ✅ Debug API response
+//     if (response != null) {
+//       debugPrint('✅ API response received successfully');
+//       debugPrint('🎯 Raw Data: $response');
+//
+//       // ✅ Extract Purchase Order name
+//       final orderName = response['name'] ?? '';
+//       debugPrint('📄 Purchase Order Name: $orderName');
+//
+//       // ✅ Add purchase_order and purchase_order_item to each item
+//       if (response['items'] != null && response['items'] is List) {
+//
+//         for (var item in response['items']) {
+//
+//           final itemCode = item['item_code'];
+//
+//           item['purchase_order'] = orderName;
+//           item['purchase_order_item'] = item['name'] ?? '';
+//
+//           // 🔥 Fetch additional item details
+//           final itemDetails = await _apiService!.fetchItemDetails(itemCode);
+//
+//           // 🔍 Store has_batch_no flag
+//           item['has_batch_no'] = itemDetails?['has_batch_no'] ?? 0;
+//
+//           debugPrint("🧪 Item: $itemCode has_batch_no: ${item['has_batch_no']}");
+//         }
+//
+//       }
+//
+//       // ✅ Return modified data correctly
+//       return response; // Return entire purchase order data
+//     } else {
+//       debugPrint('❌ Error: API response is null or empty');
+//       return null;
+//     }
+//   } catch (e) {
+//     // ✅ Handle errors with detailed debug output
+//     debugPrint('❗ Error fetching purchase order details: $e');
+//     return null;
+//   }
+// }
+  Future<Map<String, dynamic>?> fetchPurchaseOrderDetails(String purchaseOrderName) async {
+    try {
+      debugPrint('🚀 Calling API to fetch Purchase Order: $purchaseOrderName');
 
-    // ✅ Fetch Purchase Order details from API
-    final response = await _apiService!.fetchPurchaseOrderDetails(purchaseOrderName);
+      final response = await _apiService!.fetchPurchaseOrderDetails(purchaseOrderName);
 
-    // ✅ Debug API response
-    if (response != null) {
-      debugPrint('✅ API response received successfully');
-      debugPrint('🎯 Raw Data: $response');
+      if (response != null) {
+        debugPrint('✅ API response received successfully');
+        debugPrint('🎯 Raw Data: $response');
 
-      // ✅ Extract Purchase Order name
-      final orderName = response['name'] ?? '';
-      debugPrint('📄 Purchase Order Name: $orderName');
+        final orderName = response['name'] ?? '';
+        debugPrint('📄 Purchase Order Name: $orderName');
 
-      // ✅ Add purchase_order and purchase_order_item to each item
-      if (response['items'] != null && response['items'] is List) {
+        if (response['items'] != null && response['items'] is List) {
+          for (var item in response['items']) {
+            final itemCode = item['item_code'];
 
-        for (var item in response['items']) {
+            item['purchase_order'] = orderName;
+            item['purchase_order_item'] = item['name'] ?? '';
 
-          final itemCode = item['item_code'];
+            final itemDetails = await _apiService!.fetchItemDetails(itemCode);
 
-          item['purchase_order'] = orderName;
-          item['purchase_order_item'] = item['name'] ?? '';
+            item['has_batch_no'] = itemDetails?['has_batch_no'] ?? 0;
+            item['has_serial_no'] = itemDetails?['has_serial_no'] ?? 0; // ✅ added
 
-          // 🔥 Fetch additional item details
-          final itemDetails = await _apiService!.fetchItemDetails(itemCode);
-
-          // 🔍 Store has_batch_no flag
-          item['has_batch_no'] = itemDetails?['has_batch_no'] ?? 0;
-
-          debugPrint("🧪 Item: $itemCode has_batch_no: ${item['has_batch_no']}");
+            debugPrint("🧪 Item: $itemCode has_batch_no: ${item['has_batch_no']} has_serial_no: ${item['has_serial_no']}");
+          }
         }
 
+        return response;
+      } else {
+        debugPrint('❌ Error: API response is null or empty');
+        return null;
       }
-
-      // ✅ Return modified data correctly
-      return response; // Return entire purchase order data
-    } else {
-      debugPrint('❌ Error: API response is null or empty');
+    } catch (e) {
+      debugPrint('❗ Error fetching purchase order details: $e');
       return null;
     }
-  } catch (e) {
-    // ✅ Handle errors with detailed debug output
-    debugPrint('❗ Error fetching purchase order details: $e');
-    return null;
   }
-}
 
 Future<List<String>> fetchWarehouse(String query) async {
   if (_apiService == null) {
@@ -2904,37 +2780,93 @@ Future<List<String>> fetchWarehouse(String query) async {
 
 // save changes for purchase receipt
 
-Future<void> savePurchaseReceiptData(String purchaseOrderName, PurchaseReceipt receipt) async {
-  final prefs = await SharedPreferences.getInstance();
+// Future<void> savePurchaseReceiptData(String purchaseOrderName, PurchaseReceipt receipt) async {
+//   final prefs = await SharedPreferences.getInstance();
+//
+//   // ✅ Convert PurchaseReceipt to JSON
+//   String receiptJson = jsonEncode(receipt.toJson());
+//
+//   // ✅ Store data using purchaseOrderName as the key
+//   await prefs.setString('purchase_receipt_$purchaseOrderName', receiptJson);
+//   debugPrint("✅ Purchase Receipt data saved for $purchaseOrderName");
+// }
+// UPDATE existing Purchase Receipt (docstatus = 1, submit)
+  Future<dynamic> updateAndSubmitPurchaseReceipt(
+      BuildContext context,
+      String receiptName,
+      PurchaseReceipt receipt,
+      ) async {
+    _isLoading = true;
+    notifyListeners();
 
-  // ✅ Convert PurchaseReceipt to JSON
-  String receiptJson = jsonEncode(receipt.toJson());
+    try {
+      final result = await _apiService!.updatePurchaseReceipt(
+        context,
+        receiptName,
+        receipt.toApiJson(),
+        submit: true,
+      );
 
-  // ✅ Store data using purchaseOrderName as the key
-  await prefs.setString('purchase_receipt_$purchaseOrderName', receiptJson);
-  debugPrint("✅ Purchase Receipt data saved for $purchaseOrderName");
-}
+      if (result == true) {
+        await fetchPurchaseReceipts(context);
+      }
 
-Future<PurchaseReceipt?> loadSavedPurchaseReceipt(String purchaseOrderName) async {
-  final prefs = await SharedPreferences.getInstance();
-
-  // ✅ Check if data exists for the given purchaseOrderName
-  String? receiptJson = prefs.getString('purchase_receipt_$purchaseOrderName');
-
-  if (receiptJson != null) {
-    // ✅ Convert JSON back to PurchaseReceipt
-    Map<String, dynamic> receiptData = jsonDecode(receiptJson);
-    return PurchaseReceipt.fromJson(receiptData);
+      return result;
+    } catch (e) {
+      debugPrint("❌ Provider Error: $e");
+      return "An unexpected error occurred while submitting receipt.";
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
   }
 
-  return null; // No saved data found
-}
+// UPDATE existing Purchase Receipt (docstatus = 0, keep as draft)
+  Future<dynamic> updatePurchaseReceiptDraft(
+      BuildContext context,
+      String receiptName,
+      PurchaseReceipt receipt,
+      ) async {
+    _isLoading = true;
+    notifyListeners();
 
-Future<void> clearSavedPurchaseReceipt(String purchaseOrderName) async {
-  final prefs = await SharedPreferences.getInstance();
-  await prefs.remove('purchase_receipt_$purchaseOrderName');
-  debugPrint("🧹 Saved Purchase Receipt data cleared for $purchaseOrderName");
-}
+    try {
+      final result = await _apiService!.updatePurchaseReceipt(
+        context,
+        receiptName,
+        receipt.toApiJson(),
+        submit: false,
+      );
+
+      return result;
+    } catch (e) {
+      debugPrint("❌ Provider Error: $e");
+      return "An unexpected error occurred while saving receipt.";
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+// Future<PurchaseReceipt?> loadSavedPurchaseReceipt(String purchaseOrderName) async {
+//   final prefs = await SharedPreferences.getInstance();
+//
+//   // ✅ Check if data exists for the given purchaseOrderName
+//   String? receiptJson = prefs.getString('purchase_receipt_$purchaseOrderName');
+//
+//   if (receiptJson != null) {
+//     // ✅ Convert JSON back to PurchaseReceipt
+//     Map<String, dynamic> receiptData = jsonDecode(receiptJson);
+//     return PurchaseReceipt.fromJson(receiptData);
+//   }
+//
+//   return null; // No saved data found
+// }
+
+// Future<void> clearSavedPurchaseReceipt(String purchaseOrderName) async {
+//   final prefs = await SharedPreferences.getInstance();
+//   await prefs.remove('purchase_receipt_$purchaseOrderName');
+//   debugPrint("🧹 Saved Purchase Receipt data cleared for $purchaseOrderName");
+// }
 
  Future<bool?> checkBatchExists(String batchId) async {
     debugPrint("🚀 Checking batch: $batchId");
@@ -2944,6 +2876,32 @@ Future<void> clearSavedPurchaseReceipt(String purchaseOrderName) async {
     debugPrint("📦 Batch $batchId exists: $exists");
 
     return exists;
+  }
+  Future<List<Map<String, dynamic>>?> fetchLinkedPurchaseReceipts(String purchaseOrderName) async {
+    if (_apiService == null) {
+      debugPrint("API Service is not initialized!");
+      return null;
+    }
+
+    try {
+      return await _apiService!.fetchLinkedPurchaseReceipts(purchaseOrderName);
+    } catch (e) {
+      debugPrint("Error fetching linked purchase receipts: $e");
+      return null;
+    }
+  }
+  Future<Map<String, dynamic>?> fetchPurchaseReceiptFullDetails(String receiptName) async {
+    if (_apiService == null) {
+      debugPrint("API Service is not initialized!");
+      return null;
+    }
+
+    try {
+      return await _apiService!.fetchPurchaseReceiptFullDetails(receiptName);
+    } catch (e) {
+      debugPrint("Error fetching full purchase receipt details: $e");
+      return null;
+    }
   }
 
 // purchase receipt
@@ -3109,21 +3067,49 @@ GetSalesInvoiceResponse? get salesInvoiceList => _salesInvoiceList;
   // }
 
 
+//   String? _branch;
+//
+//   String? get branch => _branch;
+// Future<void> fetchBranchForUser(BuildContext context) async {
+//   try {
+//     final branch = await _apiService!.getUserBranch(context);
+//     if (branch != null) {
+//       _branch = branch;
+//       notifyListeners();
+//     }
+//   } catch (e) {
+//     debugPrint("Error fetching branch: $e");
+//   }
+// }
   String? _branch;
-
   String? get branch => _branch;
-Future<void> fetchBranchForUser(BuildContext context) async {
-  try {
-    final branch = await _apiService!.getUserBranch(context);
-    if (branch != null) {
-      _branch = branch;
-      notifyListeners();
-    }
-  } catch (e) {
-    debugPrint("Error fetching branch: $e");
-  }
-}
 
+  void setBranch(String value) {
+    _branch = value;
+    notifyListeners();
+    // if branch participates in "dirty" tracking like warehouse, mark dirty here too
+  }
+
+  Future<void> fetchBranchForUser(BuildContext context) async {
+    try {
+      final branch = await _apiService!.getUserBranch(context);
+      if (branch != null && branch.isNotEmpty) {
+        _branch = branch;
+      }
+      notifyListeners();
+    } catch (e) {
+      debugPrint("Error fetching branch: $e");
+    }
+  }
+
+  Future<List<String>> fetchBranch(String txt) async {
+    try {
+      return await _apiService!.fetchBranchList(txt);
+    } catch (e) {
+      debugPrint("Error searching branch: $e");
+      return [];
+    }
+  }
   Map<String, dynamic>? invoiceCustomerDetails;
   List<Map<String, dynamic>> item = [];
 
@@ -3194,112 +3180,109 @@ Future<void> fetchBranchForUser(BuildContext context) async {
     return null;
   }
 }
-//
-// Future<bool> submitInvoice(
-//   BuildContext context,
-//   String customerName,
-//   DateTime dueDateObj,
-//     DateTime postingDateObj, // new
-//
-//     ) async {
-//   iisLoading = true;
-//   eerrorMessage = null;
-//   notifyListeners();
-//
-//   try {
-//     final String formattedDueDate = DateFormat('yyyy-MM-dd').format(dueDateObj);
-//     final String formattedPostingDate = DateFormat('yyyy-MM-dd').format(postingDateObj);
-//
-//
-//     // ✅ Fetch and store customer details
-//     await fetchCustomer(context, customerName);
-//     final customerDetails = invoiceCustomerDetails ?? {};
-//
-//     // ✅ Ensure selling_price_list is present
-//     if (!customerDetails.containsKey("selling_price_list")) {
-//       throw Exception("Selling Price List not found in customer details.");
-//     }
-//
-//     // ✅ Prepare detailed items
-//     List<Map<String, dynamic>> detailedItems = [];
-//
-//     for (var item in _itemsList) {
-//       final itemDetailsResponse = await fetchItem(
-//         context: context,
-//         itemCode: item.itemCode,
-//         itemName: item.name,
-//         quantity: item.quantity.toDouble(),
-//         currency: "INR",
-//         customer: customerName,
-//         priceList: customerDetails["selling_price_list"],
-//       );
-//
-//       Map<String, dynamic> itemMap;
-//
-//       if (itemDetailsResponse != null) {
-//         itemMap = Map<String, dynamic>.from(itemDetailsResponse);
-//
-//         // Override with user-entered values
-//         itemMap['item_code'] = item.itemCode;
-//         itemMap['item_name'] = item.name;
-//         itemMap['qty'] = item.quantity;
-//         itemMap['rate'] = item.rate;
-//         itemMap['price_list_rate'] = item.priceListRate;
-//         itemMap['discount_percentage'] = item.discountPercentage;
-//         itemMap['amount'] = item.rate * item.quantity;
-//       } else {
-//         itemMap = {
-//           "item_code": item.itemCode,
-//           "item_name": item.name,
-//           "qty": item.quantity,
-//           "rate": item.rate,
-//           "priceListRate": item.priceListRate,
-//           "discount_percentage": item.discountPercentage,
-//           "amount": item.rate * item.quantity,
-//         };
-//       }
-//
-//       detailedItems.add(itemMap);
-//     }
-//     // ✅ Submit invoice
-//     await _apiService!.createSalesInvoice(
-//       context: context,
-//       customerName: customerName,
-//       dueDate: formattedDueDate,
-//       postingDate: formattedPostingDate, // new
-//
-//       item: List<Map<String, dynamic>>.from(detailedItems),
-//       customerDetails: customerDetails,
-//     );
-//
-//     // ✅ Clear local state after success
-//     invoiceCustomerDetails = null;
-//     _itemsList.clear();
-//
-//     debugPrint("✅ Sales Invoice Submitted");
-//     return true; // ✅ Mark as success
-//   } catch (e) {
-//     eerrorMessage = "Failed to submit invoice: $e";
-//     debugPrint("❌ Error submitting invoice: $e");
-//
-//     if (e is DioException) {
-//       debugPrint("❌ Server response: ${e.response?.data}");
-//     }
-//
-//     return false; // ❌ Mark as failure
-//   } finally {
-//     iisLoading = false;
-//     notifyListeners();
-//   }
-// }
+
+  // Future<bool> submitInvoice(
+  //     BuildContext context,
+  //     String customerName,
+  //     DateTime dueDateObj,
+  //     DateTime postingDateObj, {
+  //       String applyDiscountOn = 'Net Total',       // 👇 new
+  //       double additionalDiscountPercentage = 0.0,    // 👇 new
+  //       double discountAmount = 0.0,                  // 👇 new
+  //     }) async {
+  //   iisLoading = true;
+  //   eerrorMessage = null;
+  //   notifyListeners();
+  //
+  //   try {
+  //     final String formattedDueDate = DateFormat('yyyy-MM-dd').format(dueDateObj);
+  //     final String formattedPostingDate = DateFormat('yyyy-MM-dd').format(postingDateObj);
+  //
+  //     await fetchCustomer(context, customerName);
+  //     final customerDetails = invoiceCustomerDetails ?? {};
+  //
+  //     if (!customerDetails.containsKey("selling_price_list")) {
+  //       throw Exception("Selling Price List not found in customer details.");
+  //     }
+  //
+  //     List<Map<String, dynamic>> detailedItems = [];
+  //
+  //     for (var item in _itemsList) {
+  //       final itemDetailsResponse = await fetchItem(
+  //         context: context,
+  //         itemCode: item.itemCode,
+  //         itemName: item.name,
+  //         quantity: item.quantity.toDouble(),
+  //         currency: "INR",
+  //         customer: customerName,
+  //         priceList: customerDetails["selling_price_list"],
+  //       );
+  //
+  //       Map<String, dynamic> itemMap;
+  //
+  //       if (itemDetailsResponse != null) {
+  //         itemMap = Map<String, dynamic>.from(itemDetailsResponse);
+  //         itemMap['item_code'] = item.itemCode;
+  //         itemMap['item_name'] = item.name;
+  //         itemMap['qty'] = item.quantity;
+  //         itemMap['rate'] = item.rate;
+  //         itemMap['price_list_rate'] = item.priceListRate;
+  //         itemMap['discount_percentage'] = item.discountPercentage;
+  //         itemMap['amount'] = item.rate * item.quantity;
+  //       } else {
+  //         itemMap = {
+  //           "item_code": item.itemCode,
+  //           "item_name": item.name,
+  //           "qty": item.quantity,
+  //           "rate": item.rate,
+  //           "priceListRate": item.priceListRate,
+  //           "discount_percentage": item.discountPercentage,
+  //           "amount": item.rate * item.quantity,
+  //         };
+  //       }
+  //
+  //       detailedItems.add(itemMap);
+  //     }
+  //
+  //     await _apiService!.createSalesInvoice(
+  //       context: context,
+  //       customerName: customerName,
+  //       dueDate: formattedDueDate,
+  //       postingDate: formattedPostingDate,
+  //       item: List<Map<String, dynamic>>.from(detailedItems),
+  //       customerDetails: customerDetails,
+  //       applyDiscountOn: applyDiscountOn,                         // 👇 new
+  //       additionalDiscountPercentage: additionalDiscountPercentage, // 👇 new
+  //       discountAmount: discountAmount,                           // 👇 new
+  //     );
+  //
+  //     invoiceCustomerDetails = null;
+  //     _itemsList.clear();
+  //
+  //     debugPrint("✅ Sales Invoice Submitted");
+  //     return true;
+  //   } catch (e) {
+  //     eerrorMessage = "Failed to submit invoice: $e";
+  //     debugPrint("❌ Error submitting invoice: $e");
+  //
+  //     if (e is DioException) {
+  //       debugPrint("❌ Server response: ${e.response?.data}");
+  //     }
+  //
+  //     return false;
+  //   } finally {
+  //     iisLoading = false;
+  //     notifyListeners();
+  //   }
+  // }
   Future<bool> submitInvoice(
       BuildContext context,
       String customerName,
       DateTime dueDateObj,
       DateTime postingDateObj, {
-        String applyDiscountOn = 'Net Total',       // 👇 new
-        double additionalDiscountPercentage = 0.0,    // 👇 new
-        double discountAmount = 0.0,                  // 👇 new
+        String applyDiscountOn = 'Net Total',
+        double additionalDiscountPercentage = 0.0,
+        double discountAmount = 0.0,
       }) async {
     iisLoading = true;
     eerrorMessage = null;
@@ -3309,62 +3292,33 @@ Future<void> fetchBranchForUser(BuildContext context) async {
       final String formattedDueDate = DateFormat('yyyy-MM-dd').format(dueDateObj);
       final String formattedPostingDate = DateFormat('yyyy-MM-dd').format(postingDateObj);
 
-      await fetchCustomer(context, customerName);
-      final customerDetails = invoiceCustomerDetails ?? {};
-
-      if (!customerDetails.containsKey("selling_price_list")) {
-        throw Exception("Selling Price List not found in customer details.");
+      final items = _itemsList.map((item) {
+        final discount = item.discountPercentage ?? 0.0;
+        return {
+          "item_code": item.itemCode,
+          "qty": item.quantity.toDouble(),
+          "rate": item.rate,
+          if (discount > 0) "discount_percentage": discount,
+        };
+      }).toList();
+      // 🆕 Fetch the logged-in user's branch for this invoice, unless one
+      // is already set on the provider (e.g. user picked one on screen).
+      if (_branch == null || _branch!.isEmpty) {
+        await fetchBranchForUser(context);
       }
 
-      List<Map<String, dynamic>> detailedItems = [];
-
-      for (var item in _itemsList) {
-        final itemDetailsResponse = await fetchItem(
-          context: context,
-          itemCode: item.itemCode,
-          itemName: item.name,
-          quantity: item.quantity.toDouble(),
-          currency: "INR",
-          customer: customerName,
-          priceList: customerDetails["selling_price_list"],
-        );
-
-        Map<String, dynamic> itemMap;
-
-        if (itemDetailsResponse != null) {
-          itemMap = Map<String, dynamic>.from(itemDetailsResponse);
-          itemMap['item_code'] = item.itemCode;
-          itemMap['item_name'] = item.name;
-          itemMap['qty'] = item.quantity;
-          itemMap['rate'] = item.rate;
-          itemMap['price_list_rate'] = item.priceListRate;
-          itemMap['discount_percentage'] = item.discountPercentage;
-          itemMap['amount'] = item.rate * item.quantity;
-        } else {
-          itemMap = {
-            "item_code": item.itemCode,
-            "item_name": item.name,
-            "qty": item.quantity,
-            "rate": item.rate,
-            "priceListRate": item.priceListRate,
-            "discount_percentage": item.discountPercentage,
-            "amount": item.rate * item.quantity,
-          };
-        }
-
-        detailedItems.add(itemMap);
-      }
-
-      await _apiService!.createSalesInvoice(
-        context: context,
+      await _apiService!.createSalesTransactionWithDetails(
         customerName: customerName,
+        items: items,
+        context: context,
+        doctype: 'Sales Invoice',
         dueDate: formattedDueDate,
         postingDate: formattedPostingDate,
-        item: List<Map<String, dynamic>>.from(detailedItems),
-        customerDetails: customerDetails,
-        applyDiscountOn: applyDiscountOn,                         // 👇 new
-        additionalDiscountPercentage: additionalDiscountPercentage, // 👇 new
-        discountAmount: discountAmount,                           // 👇 new
+        applyDiscountOn: applyDiscountOn,
+        branch: _branch,                          // 🆕
+
+        additionalDiscountPercentage: additionalDiscountPercentage,
+        discountAmount: discountAmount,
       );
 
       invoiceCustomerDetails = null;
@@ -3386,22 +3340,6 @@ Future<void> fetchBranchForUser(BuildContext context) async {
       notifyListeners();
     }
   }
-  // 👇 Add this state variable
-  // bool _isDiscountEnabled = false;
-  // bool get isDiscountEnabled => _isDiscountEnabled;
-
-// 👇 Add this method
-//   Future<void> fetchDiscountSettings(BuildContext context) async {
-//     try {
-//       _isDiscountEnabled = await _apiService!.fetchDiscountSettings(context);
-//       notifyListeners();
-//     } catch (e) {
-//       debugPrint('❌ Error loading discount settings: $e');
-//       _isDiscountEnabled = false;
-//       notifyListeners();
-//     }
-//   }
-  // 👇 Default true so section is visible immediately; hidden only if API explicitly returns 0
   bool _isDiscountEnabled = true;
   bool get isDiscountEnabled => _isDiscountEnabled;
 
@@ -4180,26 +4118,7 @@ void clearSearchResults() {
       notifyListeners();
     }
   }
-  // Future<void> itemSearchListProducts(String itemName, BuildContext context) async {
-  //   _isLoadingItem = true;
-  //   _errorMessage = null;
-  //   _allItems.clear();
-  //   _hasMoreItems = false;  // search results are not paginated
-  //   notifyListeners();
-  //
-  //   try {
-  //     final result = await _apiService!.itemSearchListProducts(itemName, context);
-  //     if (result?.data != null) {
-  //       _allItems.addAll(result!.data!);
-  //     }
-  //     _itemListModel = result;
-  //   } catch (e) {
-  //     _errorMessage = e.toString();
-  //   } finally {
-  //     _isLoadingItem = false;
-  //     notifyListeners();
-  //   }
-  // }
+
   Future<void> itemSearchListProducts(String itemName, BuildContext context) async {
     _isLoadingItem = true;
     _errorMessage = null;
@@ -4226,18 +4145,213 @@ void clearSearchResults() {
   }
   bool _isLoadingItem = false;
   bool get isLoadingItem => _isLoadingItem;
+
+  List<ItemData> _allFetchedItems = [];  // ✅ Full server result stored here
+  List<ItemData> _filteredItems = [];    // ✅ What the overlay shows
+
+  List<ItemData> get displayItems => _filteredItems;
+  bool _isOfflineResult = false; // optional: let UI show "offline results" badge
+  bool get isOfflineResult => _isOfflineResult;
+
+  Future<Map<String, double>> fetchItemStockDetails(
+      String itemCode, BuildContext context) async {
+    try {
+      return await _apiService!.fetchItemStockDetails(itemCode);
+    } catch (e) {
+      debugPrint('Stock detail error: $e');
+      return {'actual_qty': 0, 'available_qty': 0, 'transit_qty': 0};
+    }
+  }
+  Future<List<TransitItem>> fetchTransitDetails(
+      String itemCode, BuildContext context) async {
+    try {
+      final result = await _apiService!.fetchInTransitData(context);
+      return result.detailMap[itemCode] ?? [];
+    } catch (e) {
+      debugPrint('Transit detail error: $e');
+      return [];
+    }
+  }
+// provider.dart
+//database helper methods
+
+  bool _isSyncingItems = false;
+  int _syncedItemCount = 0;
+  DateTime? _lastSyncTime;
+
+  bool get isSyncingItems => _isSyncingItems;
+  int get syncedItemCount => _syncedItemCount;
+  DateTime? get lastSyncTime => _lastSyncTime;
+
+  Future<void> loadSyncMeta() async {
+    _lastSyncTime = await DatabaseHelper.instance.getLastSyncTime();
+    _syncedItemCount = await DatabaseHelper.instance.getItemCount();
+    _syncedCustomerCount = await DatabaseHelper.instance.getCustomerCount();
+    notifyListeners();
+  }
+
+  Future<bool> syncAllItems() async {
+    _isSyncingItems = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final online = await ConnectivityService.isOnline();
+      if (!online) {
+        _errorMessage = 'No internet connection. Connect to Wi-Fi or mobile data to sync.';
+        return false;
+      }
+
+      final items = await _apiService!.fetchAllItems(
+        onProgress: (count) {
+          _syncedItemCount = count;
+          notifyListeners(); // live progress in UI
+        },
+      );
+
+      await DatabaseHelper.instance.replaceAllItems(items);
+      await DatabaseHelper.instance.setLastSyncTime(DateTime.now());
+
+      _lastSyncTime = DateTime.now();
+      _syncedItemCount = items.length;
+      return true;
+    } catch (e) {
+      _errorMessage = e.toString();
+      return false;
+    } finally {
+      _isSyncingItems = false;
+      notifyListeners();
+    }
+  }
+  bool _isResettingData = false;
+  bool get isResettingData => _isResettingData;
+
+  Future<bool> resetCachedData() async {
+    _isResettingData = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      await DatabaseHelper.instance.clearAllCache();
+
+      // ✅ reset in-memory sync state
+      _syncedItemCount = 0;
+      _syncedCustomerCount = 0;
+      _lastSyncTime = null;
+
+      // ✅ also clear any currently displayed search results so stale
+      // cached-derived data doesn't linger on screen
+      _allFetchedItems = [];
+      _filteredItems = [];
+      _itemListModel = null;
+      _customerSearchModel = null;
+
+      return true;
+    } catch (e) {
+      _errorMessage = e.toString();
+      return false;
+    } finally {
+      _isResettingData = false;
+      notifyListeners();
+    }
+  }
+//database helper methods
+
+
+// // ── Updated search: local-first ──
+//   Future<ItemListResponse?> itemSearchList(
+//       String itemName, BuildContext context, bool isItemList) async {
+//     _isLoadingItem = true;
+//     _errorMessage = null;
+//     notifyListeners();
+//
+//     try {
+//       final localCount = await DatabaseHelper.instance.getItemCount();
+//
+//       if (localCount > 0) {
+//         return await _searchItemsLocal(itemName);
+//       }
+//
+//       final online = await ConnectivityService.isOnline();
+//       if (!online) {
+//         _errorMessage = 'No items synced yet and no internet connection. '
+//             'Please connect and sync items from Settings.';
+//         return null;
+//       }
+//
+//       _itemListModel = await _apiService!.itemSearchList(itemName, context, isItemList);
+//       _allFetchedItems = _itemListModel?.data ?? [];
+//       _filteredItems = List.from(_allFetchedItems);
+//       return _itemListModel;
+//     } catch (e) {
+//       _errorMessage = e.toString();
+//       return null;
+//     } finally {
+//       _isLoadingItem = false;
+//       notifyListeners();
+//     }
+//   }
+//
+//   Future<ItemListResponse?> _searchItemsLocal(String itemName) async {
+//     final rows = await DatabaseHelper.instance.searchItems(itemName);
+//
+//     _allFetchedItems = rows.map((row) => ItemData(
+//       itemCode: row['item_code'] as String,
+//       itemName: row['item_name'] as String,
+//       normalizedItemCode: row['normalized_item_code'] as String?,
+//       actualQty: (row['actual_qty'] as num?)?.toDouble() ?? 0,
+//       reservedQty: (row['reserved_qty'] as num?)?.toDouble() ?? 0,
+//     )).toList();
+//
+//     _filteredItems = List.from(_allFetchedItems);
+//     notifyListeners(); // ✅ show cached results immediately
+//
+//     // ✅ If online, refresh qty in background for just these visible results
+//     final online = await ConnectivityService.isOnline();
+//     if (online && _allFetchedItems.isNotEmpty) {
+//       _refreshQtyForVisibleItems(_allFetchedItems);
+//     }
+//
+//     return ItemListResponse(data: _allFetchedItems);
+//   }
+  bool _showStockQty = true;
+  bool get showStockQty => _showStockQty;
+
+// Call this once on app start or when settings screen opens
+  Future<void> loadShowStockQty() async {
+    _showStockQty = await _sharedPrefService.getShowStockQty();
+    notifyListeners();
+  }
+
   Future<ItemListResponse?> itemSearchList(
-      String item, BuildContext context, bool isItemList) async {
+      String itemName, BuildContext context, bool isItemList) async {
     _isLoadingItem = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      _itemListModel =
-          await _apiService!.itemSearchList(item, context, isItemList);
+      final localCount = await DatabaseHelper.instance.getItemCount();
+
+      if (localCount > 0) {
+        return await _searchItemsLocal(itemName);
+      }
+
+      final online = await ConnectivityService.isOnline();
+      if (!online) {
+        _errorMessage = 'No items synced yet and no internet connection. '
+            'Please connect and sync items from Settings.';
+        return null;
+      }
+
+      // ✅ Pass showStockQty flag to API
+      _itemListModel = await _apiService!.itemSearchList(
+        itemName, context, isItemList,
+        fetchQty: _showStockQty, // ✅ new param
+      );
+      _allFetchedItems = _itemListModel?.data ?? [];
+      _filteredItems = List.from(_allFetchedItems);
       return _itemListModel;
     } catch (e) {
-      _customerListModel = null;
       _errorMessage = e.toString();
       return null;
     } finally {
@@ -4246,62 +4360,94 @@ void clearSearchResults() {
     }
   }
 
-// ✅ Added: clear method for items
+  Future<ItemListResponse?> _searchItemsLocal(String itemName) async {
+    final rows = await DatabaseHelper.instance.searchItems(itemName);
+
+    _allFetchedItems = rows.map((row) => ItemData(
+      itemCode: row['item_code'] as String,
+      itemName: row['item_name'] as String,
+      normalizedItemCode: row['normalized_item_code'] as String?,
+      actualQty: (row['actual_qty'] as num?)?.toDouble() ?? 0,
+      reservedQty: (row['reserved_qty'] as num?)?.toDouble() ?? 0,
+    )).toList();
+
+    _filteredItems = List.from(_allFetchedItems);
+    notifyListeners();
+
+    // ✅ Only refresh qty from server if toggle is ON
+    final online = await ConnectivityService.isOnline();
+    if (online && _allFetchedItems.isNotEmpty && _showStockQty) {
+      _refreshQtyForVisibleItems(_allFetchedItems);
+    }
+
+    return ItemListResponse(data: _allFetchedItems);
+  }
+  Future<void> _refreshQtyForVisibleItems(List<ItemData> visibleItems) async {
+    try {
+      final futures = visibleItems.map((item) =>
+          _apiService!.fetchItemActualQty(item.itemCode!));
+      final results = await Future.wait(futures);
+
+      final qtyUpdates = <Map<String, dynamic>>[];
+
+      for (var i = 0; i < visibleItems.length; i++) {
+        final code = visibleItems[i].itemCode!;
+        final qtyMap = results[i];
+        final actual = qtyMap['${code}__actual'] ?? 0.0;
+        final reserved = qtyMap['${code}__reserved'] ?? 0.0;
+
+        // Update in-memory list so UI reflects fresh qty
+        final idx = _allFetchedItems.indexWhere((e) => e.itemCode == code);
+        if (idx != -1) {
+          _allFetchedItems[idx] = _allFetchedItems[idx].copyWith(
+            actualQty: actual,
+            reservedQty: reserved,
+          );
+        }
+
+        qtyUpdates.add({
+          'item_code': code,
+          'actual_qty': actual,
+          'reserved_qty': reserved,
+        });
+      }
+
+      _filteredItems = List.from(_allFetchedItems);
+      notifyListeners(); // ✅ UI updates with fresh qty
+
+      // ✅ Persist fresh qty back to local cache for next offline use
+      await DatabaseHelper.instance.updateItemQuantities(qtyUpdates);
+    } catch (e) {
+      debugPrint('Qty refresh failed: $e');
+      // Silently ignore — cached qty already shown, no need to disrupt UX
+    }
+  }
+
+// ✅ Sub-search — filters in memory, no API call
+  void subSearchItems(String query) {
+    if (query.trim().isEmpty) {
+      _filteredItems = List.from(_allFetchedItems);
+    } else {
+      final q = query.toLowerCase();
+      _filteredItems = _allFetchedItems.where((item) {
+        return (item.itemCode?.toLowerCase().contains(q) ?? false) ||
+            (item.itemName?.toLowerCase().contains(q) ?? false) ||
+            (item.normalizedItemCode?.toLowerCase().contains(q) ?? false);
+      }).toList();
+    }
+    notifyListeners();
+  }
+
   void clearItemSearch() {
+    _allFetchedItems = [];
+    _filteredItems = [];
     _itemListModel = null;
     notifyListeners();
   }
 
 
-
   //item brand list
 
-  // ItemBrandResponse? _itemBrandModel;
-
-  // ItemBrandResponse? get itemBrandModel => _itemBrandModel;
-
-  // Future<ItemListResponse?> itemByBrandList(
-  //     String brandName, BuildContext context) async {
-  //   _isLoading = true;
-  //   _errorMessage = null;
-  //   notifyListeners();
-  //
-  //   try {
-  //     print("test brand 2");
-  //
-  //     _itemListModel = await _apiService!.itemByBrand(brandName, context);
-  //     return _itemListModel;
-  //   } catch (e) {
-  //     _customerListModel = null;
-  //     _errorMessage = e.toString();
-  //     return null;
-  //   } finally {
-  //     _isLoading = false;
-  //     notifyListeners();
-  //   }
-  // }
-
-  // Future<ItemListResponse?> itemByCategoryList(
-  //     String category, BuildContext context) async {
-  //   _isLoading = true;
-  //   _errorMessage = null;
-  //   notifyListeners();
-  //
-  //   try {
-  //     print("test category 2");
-  //
-  //     _itemListModel = await _apiService!.categoryItemFilter(category, context);
-  //
-  //     return _itemListModel;
-  //   } catch (e) {
-  //     _customerListModel = null;
-  //     _errorMessage = e.toString();
-  //     return null;
-  //   } finally {
-  //     _isLoading = false;
-  //     notifyListeners();
-  //   }
-  // }
   Future<void> itemByCategoryList(String category, BuildContext context) async {
     _isLoading = true;
     _errorMessage = null;
@@ -4485,7 +4631,8 @@ void clearSearchResults() {
       notifyListeners();
     }
   }
-
+  Map<String, List<TransitItem>> get transitDetailMap =>
+      _apiService?.transitDetailMap ?? {};
   //Current Stock filter
   Future<CurrentStockResponse?> currentStockFilter(
       String currentStock, String warehouse, context) async {
@@ -4573,11 +4720,83 @@ void clearSearchResults() {
       notifyListeners();
     }
   }
+// In provider.dart
 
+  Future<List<Map<String, dynamic>>> searchItemDirect(
+      String query, BuildContext context) async {
+    try {
+      return await _apiService!.searchItem(query, context); // ✅ see Step 4
+    } catch (e) {
+      return [];
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> searchWarehouseDirect(
+      String query, BuildContext context) async {
+    try {
+      return await _apiService!.searchWarehouse(query, context); // ✅ see Step 4
+    } catch (e) {
+      return [];
+    }
+  }
   //Search Customer
+  bool _isSyncingData = false;
+  int _syncedCustomerCount = 0;
+
+  bool get isSyncingData => _isSyncingData;
+  int get syncedCustomerCount => _syncedCustomerCount;
+
+
+
+  /// Single sync button syncs both items and customers.
+  Future<bool> syncAllData() async {
+    _isSyncingData = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final online = await ConnectivityService.isOnline();
+      if (!online) {
+        _errorMessage = 'No internet connection. Connect to Wi-Fi or mobile data to sync.';
+        return false;
+      }
+
+      // ── Sync items ──
+      final items = await _apiService!.fetchAllItems(
+        onProgress: (count) {
+          _syncedItemCount = count;
+          notifyListeners();
+        },
+      );
+      await DatabaseHelper.instance.replaceAllItems(items);
+
+      // ── Sync customers ──
+      final customers = await _apiService!.fetchAllCustomers(
+        onProgress: (count) {
+          _syncedCustomerCount = count;
+          notifyListeners();
+        },
+      );
+      await DatabaseHelper.instance.replaceAllCustomers(customers);
+
+      await DatabaseHelper.instance.setLastSyncTime(DateTime.now());
+      _lastSyncTime = DateTime.now();
+      _syncedItemCount = items.length;
+      _syncedCustomerCount = customers.length;
+
+      return true;
+    } catch (e) {
+      _errorMessage = e.toString();
+      return false;
+    } finally {
+      _isSyncingData = false;
+      notifyListeners();
+    }
+  }
   CustomerList? _customerSearchModel;
 
   CustomerList? get customerSearchModel => _customerSearchModel;
+
 
   Future<CustomerList?> searchCustomer(String customer, BuildContext context) async {
     _isLoading = true;
@@ -4585,9 +4804,21 @@ void clearSearchResults() {
     notifyListeners();
 
     try {
-      _customerSearchModel =
-      await _apiService!.customerSearch(customer, context);
+      final localCount = await DatabaseHelper.instance.getCustomerCount();
 
+      if (localCount > 0) {
+        _customerSearchModel = await _searchCustomersLocal(customer);
+        return _customerSearchModel;
+      }
+
+      final online = await ConnectivityService.isOnline();
+      if (!online) {
+        _errorMessage = 'No customers synced yet and no internet connection. '
+            'Please connect and sync from Settings.';
+        return null;
+      }
+
+      _customerSearchModel = await _apiService!.customerSearch(customer, context);
       return _customerSearchModel;
     } catch (e) {
       _customerSearchModel = null;
@@ -4597,6 +4828,24 @@ void clearSearchResults() {
       _isLoading = false;
       notifyListeners();
     }
+  }
+
+  Future<CustomerList?> _searchCustomersLocal(String query) async {
+    final rows = await DatabaseHelper.instance.searchCustomersLocal(query);
+
+    final merged = rows.map((row) {
+      final extra = row['extra_json'] != null
+          ? Map<String, dynamic>.from(jsonDecode(row['extra_json'] as String))
+          : <String, dynamic>{};
+      return {
+        'name': row['name'],
+        'customer_name': row['customer_name'],
+        'normalized_customer_name': row['normalized_customer_name'],
+        ...extra,
+      };
+    }).toList();
+
+    return CustomerList.fromJson({"data": merged});
   }
 // ✅ Added: clear method to reset search results
   void clearCustomerSearch() {
@@ -4924,6 +5173,18 @@ void clearSearchResults() {
       notifyListeners();
     }
   }
+  Future<List<SearchResult>> globalSearch(
+      BuildContext context,
+      String query,
+      List<String> doctypes,
+      ) async {
+    try {
+      return await _apiService!.globalSearch(context, query, doctypes);
+    } catch (e) {
+      debugPrint('globalSearch error: $e');
+      return [];
+    }
+  }
   //Employee Details (employeeId)
 
   EmployeeDetails? _employeeModel;
@@ -4989,25 +5250,7 @@ Future<Map<String, dynamic>?> fetchCustomerDetails(
   }
 }
 
-// Future<Map<String, dynamic>?> fetchItemDetails({
-//   required BuildContext context,
-//   required String itemCode,
-//   required double quantity,
-//   required String currency,
-// }) async {
-//   try {
-//     return await _apiService!.fetchItemDetail(
-//       context: context,
-//       itemCode: itemCode,
-//       quantity: quantity,
-//       currency: currency,
-//     );
-//   } catch (e) {
-//     _errorMessage = e.toString();
-//     print("Provider error fetching item details: $e");
-//     return null;
-//   }
-// }
+
   Future<Map<String, dynamic>?> fetchItemDetails({
     required BuildContext context,
     required String itemCode,
@@ -5601,82 +5844,7 @@ Future<Map<String, dynamic>?> fetchCustomerDetails(
       notifyListeners();
     }
   }
-// ── Create site visit (add to EEM child table) ────────────────────────
-//   Future<bool> createSiteVisit({
-//     required BuildContext context,
-//     required String customer,
-//     required String site,
-//     required double latitude,
-//     required double longitude,
-//     required String remarks,
-//     required String time,
-//     double? actualDistance,
-//   }) async {
-//     try {
-//       // EEM must exist before adding a site visit
-//       if (!eemCreated || eemDocName == null) {
-//         Fluttertoast.showToast(
-//           msg: "Please save expenses first before adding a site visit.",
-//           backgroundColor: Colors.red.shade600,
-//           textColor: Colors.white,
-//         );
-//         return false;
-//       }
-//
-//       final success = await apiService!.addSiteVisitToEEM(
-//         eemName: eemDocName!,
-//         customer: customer,
-//         site: site,
-//         siteLat: latitude,
-//         siteLong: longitude,
-//         remarks: remarks,
-//         checkinTime: time,
-//         actualDistance: actualDistance,   // ← add this
-//
-//       );
-//
-//       if (success) await fetchTodaySiteVisits();
-//       return success;
-//     } catch (e) {
-//       debugPrint("Provider createSiteVisit Error: $e");
-//       return false;
-//     }
-//   }
-//
-// // ── Update site visit row ─────────────────────────────────────────────
-//   Future<bool> updateSiteVisit({
-//     required String docName,   // row name
-//     required String customer,
-//     required String site,
-//     required double latitude,
-//     required double longitude,
-//     required String remarks,
-//     required String time,
-//     double? actualDistance,       // ← add this
-//
-//   }) async {
-//     try {
-//       if (eemDocName == null) return false;
-//
-//       final success = await apiService!.updateSiteVisitInEEM(
-//         eemName: eemDocName!,
-//         rowName: docName,
-//         customer: customer,
-//         site: site,
-//         siteLat: latitude,
-//         siteLong: longitude,
-//         remarks: remarks,
-//         actualDistance: actualDistance,   // ← add this
-//
-//       );
-//
-//       if (success) await fetchTodaySiteVisits();
-//       return success;
-//     } catch (e) {
-//       debugPrint("Provider updateSiteVisit Error: $e");
-//       return false;
-//     }
-//   }
+
   Future<String?> createSiteVisit({
     required BuildContext context,
     required String customer,
@@ -5686,6 +5854,9 @@ Future<Map<String, dynamic>?> fetchCustomerDetails(
     required String remarks,
     required String time,
     double? actualDistance,
+    String? address,           // ← add
+    String? contactNumber,     // ← add
+    String? category,
   }) async {
     if (!eemCreated || eemDocName == null) {
       return "Please save expenses first before adding a site visit.";
@@ -5701,6 +5872,9 @@ Future<Map<String, dynamic>?> fetchCustomerDetails(
         remarks: remarks,
         checkinTime: time,
         actualDistance: actualDistance,
+        address: address,           // ← add
+        contactNumber: contactNumber, // ← add
+        category: category,
       );
 
       if (error == null) await fetchTodaySiteVisits();
@@ -5720,6 +5894,9 @@ Future<Map<String, dynamic>?> fetchCustomerDetails(
     required String remarks,
     required String time,
     double? actualDistance,
+    String? address,           // ← add
+    String? contactNumber,     // ← add
+    String? category,
   }) async {
     if (eemDocName == null) return "No active EEM found.";
 
@@ -5733,6 +5910,9 @@ Future<Map<String, dynamic>?> fetchCustomerDetails(
         siteLong: longitude,
         remarks: remarks,
         actualDistance: actualDistance,
+        address: address,           // ← add
+        contactNumber: contactNumber, // ← add
+        category: category,
       );
 
       if (error == null) await fetchTodaySiteVisits();
@@ -6251,39 +6431,22 @@ Future<Map<String, dynamic>?> fetchCustomerDetails(
     _todaySiteVisits = [];
     notifyListeners();
   }
-  //
+
   // Future<bool> updateEEMEnd({
   //   required double endOdometer,
   //   required double endLat,
   //   required double endLong,
+  //   double? actualEndDistance,   // ← add
+  //   String? endNarration,
   // }) async {
-  //   if (eemDocName == null) return false;
-  //   _setEEMEndLoading(true);
-  //
-  //   try {
-  //     final endTime =
-  //     DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now());
-  //
-  //     final ok = await apiService!.updateEEMEndDetails(
-  //       eemName: eemDocName!,
-  //       endTime: endTime,
-  //       endLat: endLat,
-  //       endLong: endLong,
-  //       endOdometer: endOdometer,
-  //     );
-  //
-  //     return ok;
-  //   } catch (e) {
-  //     debugPrint("updateEEMEnd Error: $e");
-  //     return false;
-  //   } finally {
-  //     _setEEMEndLoading(false);
-  //   }
-  // }
   Future<bool> updateEEMEnd({
-    required double endOdometer,
-    required double endLat,
-    required double endLong,
+    double? endOdometer,
+    // required double endLat,
+    // required double endLong,
+    double? endLat,
+    double? endLong,
+    double? actualEndDistance,
+    String? endNarration,
   }) async {
     if (eemDocName == null) return false;
     _setEEMEndLoading(true);
@@ -6292,28 +6455,39 @@ Future<Map<String, dynamic>?> fetchCustomerDetails(
       final endTime =
       DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now());
 
-      // ── Fetch existing start_time and date ──────────────
+      // // ── Fetch existing start_time and date ──────────────
+      // final eem = await apiService!.fetchEEMDetails(eemDocName!);
+      // if (eem == null) return false;
+      //
+      // final startTime = eem["start_time"]?.toString() ?? "";
+      // final date = eem["date"]?.toString() ?? "";
+      //
+      // if (startTime.isEmpty || date.isEmpty) {
+      //   debugPrint("updateEEMEnd: missing start_time or date in EEM");
+      //   return false;
+      // }
       final eem = await apiService!.fetchEEMDetails(eemDocName!);
-      if (eem == null) return false;
-
-      final startTime = eem["start_time"]?.toString() ?? "";
-      final date = eem["date"]?.toString() ?? "";
-
-      if (startTime.isEmpty || date.isEmpty) {
-        debugPrint("updateEEMEnd: missing start_time or date in EEM");
-        return false;
-      }
-
+      debugPrint("Fetched EEM: ${jsonEncode(eem)}");
+      // final ok = await apiService!.updateEEMEndDetails(
+      //   eemName: eemDocName!,
+      //   startTime: startTime,
+      //   date: date,
+      //   endTime: endTime,
+      //   endLat: endLat,
+      //   endLong: endLong,
+      //   endOdometer: endOdometer,
+      //   actualEndDistance: actualEndDistance,   // ← add
+      //   endNarration: endNarration,
+      // );
       final ok = await apiService!.updateEEMEndDetails(
         eemName: eemDocName!,
-        startTime: startTime,
-        date: date,
         endTime: endTime,
         endLat: endLat,
         endLong: endLong,
         endOdometer: endOdometer,
+        actualEndDistance: actualEndDistance,
+        endNarration: endNarration,
       );
-
       return ok;
     } catch (e) {
       debugPrint("updateEEMEnd Error: $e");
@@ -6418,7 +6592,24 @@ Future<Map<String, dynamic>?> fetchCustomerDetails(
     isEEMRestoring = v;
     notifyListeners();
   }
-
+  Future<List<Map<String, dynamic>>> fetchUnsubmittedEEMs() async {
+    try {
+      final ok = await _ensureEmployeeInfo();
+      if (!ok) return [];
+      return await apiService!.fetchUnsubmittedEEMs(eemEmployee!);
+    } catch (e) {
+      debugPrint("Provider fetchUnsubmittedEEMs Error: $e");
+      return [];
+    }
+  }
+  Future<bool> submitEEMByName(String eemName) async {
+    try {
+      return await apiService!.submitEEMByName(eemName);
+    } catch (e) {
+      debugPrint("Provider submitEEMByName Error: $e");
+      return false;
+    }
+  }
   Future<List<Map<String, dynamic>>?> restoreUnsubmittedEEM() async {
     _setEEMRestoring(true);
 
@@ -6541,6 +6732,42 @@ Future<Map<String, dynamic>?> fetchCustomerDetails(
     DateTime fromDate = DateTime.now();
   DateTime toDate = DateTime.now();
 
+  // Future<void> fetchEEMList({DateTime? from, DateTime? to}) async {
+  //   try {
+  //     isLoadingEEM = true;
+  //     notifyListeners();
+  //
+  //     final loggedUser = await apiService?.getLoggedInUserIdentifier();
+  //     final firstName = await apiService?.fetchUserFirstName(loggedUser!);
+  //     final empData =
+  //     await apiService?.fetchEmployeeDetails(firstName!);
+  //
+  //     final employeeId = empData!["employee"];
+  //
+  //     fromDate = from ?? fromDate;
+  //     toDate = to ?? toDate;
+  //
+  //     eemList = await apiService!.fetchEEMList(
+  //       employeeId,
+  //       fromDate: DateFormat('yyyy-MM-dd').format(fromDate),
+  //       toDate: DateFormat('yyyy-MM-dd').format(toDate),
+  //     );
+  //   } catch (e) {
+  //     debugPrint("fetchEEMList Provider Error: $e");
+  //   } finally {
+  //     isLoadingEEM = false;
+  //     notifyListeners();
+  //   }
+  // }
+
+
+
+  int eemTotalSiteVisits = 0;      // 🆕
+  double eemTotalDistance = 0.0;   // 🆕 now sourced from history, not eemList
+  double eemTotalExpense = 0.0;    // 🆕 now sourced from history, not eemList
+
+
+
   Future<void> fetchEEMList({DateTime? from, DateTime? to}) async {
     try {
       isLoadingEEM = true;
@@ -6548,19 +6775,39 @@ Future<Map<String, dynamic>?> fetchCustomerDetails(
 
       final loggedUser = await apiService?.getLoggedInUserIdentifier();
       final firstName = await apiService?.fetchUserFirstName(loggedUser!);
-      final empData =
-      await apiService?.fetchEmployeeDetails(firstName!);
+      final empData = await apiService?.fetchEmployeeDetails(firstName!);
 
       final employeeId = empData!["employee"];
 
       fromDate = from ?? fromDate;
       toDate = to ?? toDate;
 
+      final formattedFrom = DateFormat('yyyy-MM-dd').format(fromDate);
+      final formattedTo = DateFormat('yyyy-MM-dd').format(toDate);
+
       eemList = await apiService!.fetchEEMList(
         employeeId,
-        fromDate: DateFormat('yyyy-MM-dd').format(fromDate),
-        toDate: DateFormat('yyyy-MM-dd').format(toDate),
+        fromDate: formattedFrom,
+        toDate: formattedTo,
       );
+
+      // 🆕 Fetch history for the same range, sum site visits/distance/expense
+      final history = await apiService!.fetchEEMHistory(
+        fromDate: formattedFrom,
+        toDate: formattedTo,
+      );
+
+      int sites = 0;
+      double distance = 0.0;
+      double expense = 0.0;
+      for (final entry in history) {
+        sites += int.tryParse(entry["sites_count"]?.toString() ?? "0") ?? 0;
+        distance += double.tryParse(entry["total_distance"]?.toString() ?? "0") ?? 0.0;
+        expense += double.tryParse(entry["total_expense"]?.toString() ?? "0") ?? 0.0;
+      }
+      eemTotalSiteVisits = sites;
+      eemTotalDistance = distance;
+      eemTotalExpense = expense;
     } catch (e) {
       debugPrint("fetchEEMList Provider Error: $e");
     } finally {
@@ -6583,7 +6830,28 @@ Future<Map<String, dynamic>?> fetchCustomerDetails(
       notifyListeners();
     }
   }
+  int get eemTotalCount => eemList.length;
 
+  // double get eemTotalExpense {
+  //   return eemList.fold<double>(0.0, (sum, eem) {
+  //     return sum + (double.tryParse(eem["total_expense"]?.toString() ?? "0") ?? 0.0);
+  //   });
+  // }
+  //
+  // double get eemTotalDistance {
+  //   return eemList.fold<double>(0.0, (sum, eem) {
+  //     final actualEnd = double.tryParse(eem["total_distance"]?.toString() ?? "");
+  //     if (actualEnd != null && actualEnd > 0) {
+  //       return sum + actualEnd;
+  //     }
+  //     final start = double.tryParse(eem["start_odometerkm"]?.toString() ?? "");
+  //     final end = double.tryParse(eem["end_odometerkm"]?.toString() ?? "");
+  //     if (start != null && end != null && end > start) {
+  //       return sum + (end - start);
+  //     }
+  //     return sum;
+  //   });
+  // }
   //EEM List
 
   //performance report
@@ -6921,7 +7189,7 @@ Future<Map<String, dynamic>?> fetchCustomerDetails(
   bool isCreatingMaintenanceVisit = false;
   bool maintenanceVisitCreated = false;
 
-  Future<void> createMaintenanceVisit({
+  Future<void> createMaintenanceVisits({
     required String customer,
     required String customerName,
     required String mntcDate,
@@ -6947,7 +7215,7 @@ Future<Map<String, dynamic>?> fetchCustomerDetails(
         return;
       }
 
-      final result = await apiService!.createMaintenanceVisit(
+      final result = await apiService!.createMaintenanceVisits(
         customer: customer,
         customerName: customerName,
         mntcDate: mntcDate,
@@ -7104,6 +7372,291 @@ Future<Map<String, dynamic>?> fetchCustomerDetails(
   Future<Map<String, dynamic>?> fetchMaintenanceVisitByName(String name) async {
     return await apiService!.fetchMaintenanceVisitByName(name);
   }
+  List<Map<String, dynamic>> maintenanceScheduleTaskList = [];
+  bool isLoadingMaintenanceScheduleTasks = false;
+
+  // Future<void> fetchMaintenanceScheduleTaskList() async {
+  //   try {
+  //     isLoadingMaintenanceScheduleTasks = true;
+  //     notifyListeners();
+  //
+  //     final userId = await apiService!.getLoggedInUserIdentifier();
+  //
+  //     if (userId == null || userId.isEmpty) {
+  //       maintenanceScheduleTaskList = [];
+  //       return;
+  //     }
+  //
+  //     // Resolve the Employee "name" for this user
+  //     final employeeName = await apiService!.getEmployeeNameByUserId(userId);
+  //
+  //     if (employeeName == null || employeeName.isEmpty) {
+  //       maintenanceScheduleTaskList = [];
+  //       return;
+  //     }
+  //
+  //     final result = await apiService!.fetchMaintenanceScheduleTaskList(
+  //       serviceEngineer: employeeName,
+  //     );
+  //
+  //     maintenanceScheduleTaskList = result;
+  //   } catch (e) {
+  //     debugPrint("Provider fetchMaintenanceScheduleTaskList Error: $e");
+  //   } finally {
+  //     isLoadingMaintenanceScheduleTasks = false;
+  //     notifyListeners();
+  //   }
+  // }
+  static const int _taskPageSize = 20;
+
+  bool isLoadingMoreMaintenanceScheduleTasks = false;
+  bool hasMoreMaintenanceScheduleTasks = true;
+  String? _cachedServiceEngineerName;
+
+  Future<void> fetchMaintenanceScheduleTaskList() async {
+    try {
+      isLoadingMaintenanceScheduleTasks = true;
+      hasMoreMaintenanceScheduleTasks = true;
+      notifyListeners();
+
+      final userId = await apiService!.getLoggedInUserIdentifier();
+
+      if (userId == null || userId.isEmpty) {
+        maintenanceScheduleTaskList = [];
+        hasMoreMaintenanceScheduleTasks = false;
+        return;
+      }
+
+      final employeeName = await apiService!.getEmployeeNameByUserId(userId);
+
+      if (employeeName == null || employeeName.isEmpty) {
+        maintenanceScheduleTaskList = [];
+        hasMoreMaintenanceScheduleTasks = false;
+        return;
+      }
+
+      _cachedServiceEngineerName = employeeName;
+
+      final result = await apiService!.fetchMaintenanceScheduleTaskList(
+        serviceEngineer: employeeName,
+        limitStart: 0,
+        pageLength: _taskPageSize,
+      );
+
+      maintenanceScheduleTaskList = result;
+      hasMoreMaintenanceScheduleTasks = result.length == _taskPageSize;
+    } catch (e) {
+      debugPrint("Provider fetchMaintenanceScheduleTaskList Error: $e");
+    } finally {
+      isLoadingMaintenanceScheduleTasks = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> loadMoreMaintenanceScheduleTasks() async {
+    if (isLoadingMoreMaintenanceScheduleTasks ||
+        isLoadingMaintenanceScheduleTasks ||
+        !hasMoreMaintenanceScheduleTasks ||
+        _cachedServiceEngineerName == null) {
+      return;
+    }
+
+    try {
+      isLoadingMoreMaintenanceScheduleTasks = true;
+      notifyListeners();
+
+      final result = await apiService!.fetchMaintenanceScheduleTaskList(
+        serviceEngineer: _cachedServiceEngineerName!,
+        limitStart: maintenanceScheduleTaskList.length,
+        pageLength: _taskPageSize,
+      );
+
+      maintenanceScheduleTaskList = [...maintenanceScheduleTaskList, ...result];
+      hasMoreMaintenanceScheduleTasks = result.length == _taskPageSize;
+    } catch (e) {
+      debugPrint("Provider loadMoreMaintenanceScheduleTasks Error: $e");
+    } finally {
+      isLoadingMoreMaintenanceScheduleTasks = false;
+      notifyListeners();
+    }
+  }
+  Map<String, dynamic>? maintenanceScheduleTaskAddressDetails;
+  bool isLoadingMaintenanceScheduleTaskAddress = false;
+  bool isUpdatingMaintenanceScheduleTaskAddress = false;
+
+  Future<void> fetchMaintenanceScheduleTaskAddressDetails(String taskName) async {
+    try {
+      isLoadingMaintenanceScheduleTaskAddress = true;
+      maintenanceScheduleTaskAddressDetails = null;
+      notifyListeners();
+
+      final result = await apiService!.fetchMaintenanceScheduleTaskAddressDetails(
+        taskName: taskName,
+      );
+
+      maintenanceScheduleTaskAddressDetails = result;
+    } catch (e) {
+      debugPrint("Provider fetchMaintenanceScheduleTaskAddressDetails Error: $e");
+    } finally {
+      isLoadingMaintenanceScheduleTaskAddress = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> updateMaintenanceScheduleTaskAddressDetails({
+    required String taskName,
+    required String customerCurrentAddress,
+    required String contact,
+  }) async {
+    try {
+      isUpdatingMaintenanceScheduleTaskAddress = true;
+      notifyListeners();
+
+      final success = await apiService!.updateMaintenanceScheduleTaskAddressDetails(
+        taskName: taskName,
+        customerCurrentAddress: customerCurrentAddress,
+        contact: contact,
+      );
+
+      if (success) {
+        maintenanceScheduleTaskAddressDetails = {
+          ...?maintenanceScheduleTaskAddressDetails,
+          'customer_current_address': customerCurrentAddress,
+          'contact': contact,
+        };
+      }
+
+      return success;
+    } catch (e) {
+      debugPrint("Provider updateMaintenanceScheduleTaskAddressDetails Error: $e");
+      return false;
+    } finally {
+      isUpdatingMaintenanceScheduleTaskAddress = false;
+      notifyListeners();
+    }
+  }
+  void clearMaintenanceScheduleTaskAddressDetails() {
+    maintenanceScheduleTaskAddressDetails = null;
+    notifyListeners();
+  }
+  Map<String, dynamic>? mappedMaintenanceVisit;
+  bool isLoadingMappedMaintenanceVisit = false;
+  // bool isCreatingMaintenanceVisit = false;
+
+  Future<void> fetchMappedMaintenanceVisit(String sourceName) async {
+    try {
+      isLoadingMappedMaintenanceVisit = true;
+      mappedMaintenanceVisit = null;
+      notifyListeners();
+
+      final result = await apiService!.fetchMappedMaintenanceVisit(
+        sourceName: sourceName,
+      );
+
+      mappedMaintenanceVisit = result;
+    } catch (e) {
+      debugPrint("Provider fetchMappedMaintenanceVisit Error: $e");
+    } finally {
+      isLoadingMappedMaintenanceVisit = false;
+      notifyListeners();
+    }
+  }
+
+  void clearMappedMaintenanceVisit() {
+    mappedMaintenanceVisit = null;
+    notifyListeners();
+  }
+
+  Future<List<Map<String, dynamic>>> searchServicePerson(String txt) async {
+    return await apiService!.searchServicePerson(txt);
+  }
+
+
+  Future<bool> isCustomerConfirmationForVisitEnabled() async {
+    return await apiService!.isCustomerConfirmationForVisitEnabled();
+  }
+  Map<String, dynamic>? insertedMaintenanceVisit;
+  bool requiresCustomerConfirmationForVisit = false;
+  bool isGeneratingConfirmationCode = false;
+
+  Future<Map<String, dynamic>?> generateCustomerConfirmationCode(
+      String maintenanceVisit) async {
+    try {
+      isGeneratingConfirmationCode = true;
+      notifyListeners();
+
+      return await apiService!.generateCustomerConfirmationCode(
+        maintenanceVisit: maintenanceVisit,
+      );
+    } finally {
+      isGeneratingConfirmationCode = false;
+      notifyListeners();
+    }
+  }
+
+  Future<Map<String, dynamic>> submitMaintenanceVisit(
+      Map<String, dynamic> doc, {
+        String? confirmationCode,
+      }) async {
+    return await apiService!.submitMaintenanceVisit(
+      doc,
+      confirmationCode: confirmationCode,
+    );
+  }
+  Future<Map<String, dynamic>?> fetchMaintenanceVisitByNames(String docName) async {
+    return await apiService!.fetchMaintenanceVisitByNames(docName);
+  }
+  Future<Map<String, dynamic>?> createMaintenanceVisit(
+      Map<String, dynamic> payload) async {
+    try {
+      isCreatingMaintenanceVisit = true;
+      notifyListeners();
+
+      return await apiService!.createMaintenanceVisit(payload);
+    } catch (e) {
+      debugPrint("Provider createMaintenanceVisit Error: $e");
+      return null;
+    } finally {
+      isCreatingMaintenanceVisit = false;
+      notifyListeners();
+    }
+  }
+  /// Fetches the latest visit, compares codes, and returns the fresh doc
+  /// only if they match. Returns null on mismatch.
+  Future<Map<String, dynamic>?> verifyConfirmationCode({
+    required String docName,
+    required String enteredCode,
+  }) async {
+    final latest = await apiService!.fetchMaintenanceVisitByNames(docName);
+    if (latest == null) return null;
+
+    final serverCode = latest['customer_confirmation_code']?.toString().trim();
+    if (serverCode == null || serverCode.isEmpty) return null;
+    if (serverCode != enteredCode.trim()) return null;
+
+    return latest; // fresh doc, with current `modified` timestamp
+  }
+
+  // Future<Map<String, dynamic>?> createMaintenanceVisit(
+  //     Map<String, dynamic> payload, {
+  //       required bool submitAfterInsert,
+  //     }) async {
+  //   try {
+  //     isCreatingMaintenanceVisit = true;
+  //     notifyListeners();
+  //
+  //     return await apiService!.createMaintenanceVisit(
+  //       payload,
+  //       submitAfterInsert: submitAfterInsert,
+  //     );
+  //   } catch (e) {
+  //     debugPrint("Provider createMaintenanceVisit Error: $e");
+  //     return null;
+  //   } finally {
+  //     isCreatingMaintenanceVisit = false;
+  //     notifyListeners();
+  //   }
+  // }
   //maintenance visit
 
     //estimate preparation
@@ -7392,33 +7945,75 @@ Future<Map<String, dynamic>?> fetchCustomerDetails(
   //     notifyListeners();
   //   }
   // }
+  // Future<SalesOrderResponse?> salesOrder(
+  //     String customerName,
+  //     String deliveryDate,
+  //     List items,
+  //     BuildContext context, {
+  //       Map<String, dynamic>? customerDetails,
+  //       String? setWarehouse,
+  //       String applyDiscountOn = 'Net Total',       // 👇 new
+  //       double additionalDiscountPercentage = 0.0,    // 👇 new
+  //       double discountAmount = 0.0,                  // 👇 new
+  //     }) async {
+  //   _isLoading = true;
+  //   _errorMessage = null;
+  //   notifyListeners();
+  //
+  //   try {
+  //     _salesOrderModel = await _apiService!.salesOrder(
+  //       customerName,
+  //       deliveryDate,
+  //       items,
+  //       context,
+  //       customerDetails: customerDetails,
+  //       setWarehouse: setWarehouse,
+  //       applyDiscountOn: applyDiscountOn,                         // 👇 new
+  //       additionalDiscountPercentage: additionalDiscountPercentage, // 👇 new
+  //       discountAmount: discountAmount,                           // 👇 new
+  //     );
+  //     return _salesOrderModel;
+  //   } catch (e) {
+  //     _salesOrderModel = null;
+  //     _errorMessage = e.toString();
+  //     print("Provider error creating sales order: $e");
+  //     return null;
+  //   } finally {
+  //     _isLoading = false;
+  //     notifyListeners();
+  //   }
+  // }
   Future<SalesOrderResponse?> salesOrder(
       String customerName,
       String deliveryDate,
       List items,
       BuildContext context, {
-        Map<String, dynamic>? customerDetails,
         String? setWarehouse,
-        String applyDiscountOn = 'Net Total',       // 👇 new
-        double additionalDiscountPercentage = 0.0,    // 👇 new
-        double discountAmount = 0.0,                  // 👇 new
+        String applyDiscountOn = 'Net Total',
+        double additionalDiscountPercentage = 0.0,
+        double discountAmount = 0.0,
       }) async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
-
     try {
-      _salesOrderModel = await _apiService!.salesOrder(
-        customerName,
-        deliveryDate,
-        items,
-        context,
-        customerDetails: customerDetails,
+      final message = await _apiService!.createSalesTransactionWithDetails(
+        customerName: customerName,
+        items: items.cast<Map<String, dynamic>>(),
+        context: context,
+        deliveryDate: deliveryDate,
         setWarehouse: setWarehouse,
-        applyDiscountOn: applyDiscountOn,                         // 👇 new
-        additionalDiscountPercentage: additionalDiscountPercentage, // 👇 new
-        discountAmount: discountAmount,                           // 👇 new
+        branch: _branch,                          // 🆕
+
+        applyDiscountOn: applyDiscountOn,
+        additionalDiscountPercentage: additionalDiscountPercentage,
+        discountAmount: discountAmount,
       );
+
+      _salesOrderModel = message != null
+          ? SalesOrderResponse.fromJson({'data': message['doc']})
+          : null;
+
       return _salesOrderModel;
     } catch (e) {
       _salesOrderModel = null;
@@ -7430,7 +8025,48 @@ Future<Map<String, dynamic>?> fetchCustomerDetails(
       notifyListeners();
     }
   }
-
+  // Future<SalesOrderResponse?> salesOrder(
+  //     String customerName,
+  //     String deliveryDate,
+  //     List items,
+  //     BuildContext context, {
+  //       String? setWarehouse,
+  //       List<Map<String, dynamic>>? salesTeam,   // 👈 new
+  //       String applyDiscountOn = 'Net Total',
+  //       double additionalDiscountPercentage = 0.0,
+  //       double discountAmount = 0.0,
+  //     }) async {
+  //   _isLoading = true;
+  //   _errorMessage = null;
+  //   notifyListeners();
+  //   try {
+  //     final message = await _apiService!.createSalesTransactionWithDetails(
+  //       customerName: customerName,
+  //       items: items.cast<Map<String, dynamic>>(),
+  //       context: context,
+  //       deliveryDate: deliveryDate,
+  //       setWarehouse: setWarehouse,
+  //       salesTeam: salesTeam,
+  //       applyDiscountOn: applyDiscountOn,
+  //       additionalDiscountPercentage: additionalDiscountPercentage,
+  //       discountAmount: discountAmount,
+  //     );
+  //
+  //     _salesOrderModel = message != null
+  //         ? SalesOrderResponse.fromJson({'data': message['doc']})
+  //         : null;
+  //
+  //     return _salesOrderModel;
+  //   } catch (e) {
+  //     _salesOrderModel = null;
+  //     _errorMessage = e.toString();
+  //     print("Provider error creating sales order: $e");
+  //     return null;
+  //   } finally {
+  //     _isLoading = false;
+  //     notifyListeners();
+  //   }
+  // }
   Future<SalesOrderResponse?> updateSalesOrder(
       String name,
       String customerName,
@@ -7456,6 +8092,8 @@ Future<Map<String, dynamic>?> fetchCustomerDetails(
         items,
         context,
         customerDetails: customerDetails,
+        branch: _branch,                          // 🆕
+
         applyDiscountOn: applyDiscountOn,                         // 👇 new
         additionalDiscountPercentage: additionalDiscountPercentage, // 👇 new
         discountAmount: discountAmount,                           // 👇 new
@@ -7683,37 +8321,71 @@ Future<Map<String, dynamic>?> fetchCustomerDetails(
 
 
   //get sales order
+  Map<String, List<String>> _salesTeamMap = {};
+  Map<String, List<String>> get salesTeamMap => _salesTeamMap;
 
+  Future<void> _fetchSalesTeamForCurrentList() async {
+    final orders = _getSalesOrderList?.data ?? [];
+    if (orders.isEmpty) return;
+
+    final orderNames = orders
+        .where((o) => o.name != null)
+        .map((o) => o.name!)
+        .toList();
+
+    _salesTeamMap = await _apiService!.fetchSalesTeamForOrders(orderNames);
+    notifyListeners();
+  }
   GetSalesOrderResponse? _getSalesOrderList;
 
   GetSalesOrderResponse? get getSalesOrderList => _getSalesOrderList;
 
+//   Future<GetSalesOrderResponse?> getSalesOrder(
+//   context,
+//   int limitStart,
+//   int pageLength,
+// ) async {
+//   _isLoading = true;
+//   _errorMessage = null;
+//   notifyListeners();
+//
+//   try {
+//     // Call a new API method that fetches sales orders sorted by name (descending)
+//     _getSalesOrderList = await _apiService!.getSalesOrder(
+//       context,
+//       limitStart,
+//       pageLength,
+//     );
+//     return _getSalesOrderList;
+//   } catch (e) {
+//     _getSalesOrderList = null; // Fixed this also (you were resetting _customerListModel by mistake)
+//     _errorMessage = e.toString();
+//     return null;
+//   } finally {
+//     _isLoading = false;
+//     notifyListeners();
+//   }
+// }
   Future<GetSalesOrderResponse?> getSalesOrder(
-  context,
-  int limitStart,
-  int pageLength,
-) async {
-  _isLoading = true;
-  _errorMessage = null;
-  notifyListeners();
-
-  try {
-    // Call a new API method that fetches sales orders sorted by name (descending)
-    _getSalesOrderList = await _apiService!.getSalesOrder(
-      context,
-      limitStart,
-      pageLength,
-    );
-    return _getSalesOrderList;
-  } catch (e) {
-    _getSalesOrderList = null; // Fixed this also (you were resetting _customerListModel by mistake)
-    _errorMessage = e.toString();
-    return null;
-  } finally {
-    _isLoading = false;
+      context, int limitStart, int pageLength) async {
+    _isLoading = true;
+    _errorMessage = null;
     notifyListeners();
+
+    try {
+      _getSalesOrderList = await _apiService!.getSalesOrder(
+          context, limitStart, pageLength);
+      await _fetchSalesTeamForCurrentList(); // ✅
+      return _getSalesOrderList;
+    } catch (e) {
+      _getSalesOrderList = null;
+      _errorMessage = e.toString();
+      return null;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
   }
-}
   SalesOrderDetails? _selectedSalesOrder;
   SalesOrderDetails? get selectedSalesOrder => _selectedSalesOrder;
 
@@ -7756,7 +8428,10 @@ Future<Map<String, dynamic>?> fetchCustomerDetails(
       return null;
     }
   }
-  Future<GetSalesOrderResponse?> getSalesOrdersWithFilters(
+  int _totalSalesOrderCount = 0;
+  int get totalSalesOrderCount => _totalSalesOrderCount;
+
+  Future<void> getSalesOrdersWithFilters(
       context, {
         String? startDate,
         String? endDate,
@@ -7765,16 +8440,15 @@ Future<Map<String, dynamic>?> fetchCustomerDetails(
         String? customerName,
         String? itemSearch,
         String? status,
-
+        required int limitStart,
+        required int pageLength,
       }) async {
-
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      _getSalesOrderList =
-      await _apiService!.getSalesOrdersWithFilters(
+      _getSalesOrderList = await _apiService!.getSalesOrdersWithFilters(
         context,
         startDate: startDate,
         endDate: endDate,
@@ -7783,18 +8457,212 @@ Future<Map<String, dynamic>?> fetchCustomerDetails(
         customerName: customerName,
         itemSearch: itemSearch,
         status: status,
-
+        limitStart: limitStart,
+        pageLength: pageLength,
       );
-      return _getSalesOrderList;
+
+      // ✅ Fetch total count in parallel-ish (fire after list, or Future.wait both)
+      _totalSalesOrderCount = await _apiService!.getSalesOrdersCount(
+        context: context,
+        startDate: startDate,
+        endDate: endDate,
+        salesId: salesId,
+        customerId: customerId,
+        customerName: customerName,
+        itemSearch: itemSearch,
+        status: status,
+      );
+      await _fetchSalesTeamForCurrentList(); // ✅
+
     } catch (e) {
       _getSalesOrderList = null;
+      _totalSalesOrderCount = 0;
       _errorMessage = e.toString();
-      return null;
     } finally {
       _isLoading = false;
       notifyListeners();
     }
   }
+  // order punching
+
+  Future<List<Map<String, dynamic>>> searchTemplateItems(String q) =>
+      _apiService!.getTemplateItems(q);
+
+  Future<Map<String, dynamic>?> fetchMatrixData(String template) =>
+      _apiService!.getItemMatrixData(template);
+
+  // /// Fetches details ONLY for variants with qty > 0 and adds them to the order.
+  // /// Returns the variant codes whose details could not be fetched.
+  // Future<List<String>> addVariantItems({
+  //   required BuildContext context,
+  //   required Map<String, double> quantities, // variantCode -> qty
+  //   required String currency,
+  //   required String customerName,
+  // }) async {
+  //   final failed = <String>[];
+  //   final entries = quantities.entries.where((e) => e.value > 0).toList();
+  //
+  //   // Chunks of 5 so we don't fire 20 requests (x2 each: details + last purchase rate) at once
+  //   for (var i = 0; i < entries.length; i += 5) {
+  //     final chunk = entries.skip(i).take(5).toList();
+  //
+  //     final results = await Future.wait(chunk.map((e) => fetchItemDetail(
+  //       context: context,
+  //       itemCode: e.key,
+  //       currency: currency,
+  //       quantity: e.value,
+  //       customerName: customerName,
+  //     )));
+  //
+  //     for (var j = 0; j < chunk.length; j++) {
+  //       final code = chunk[j].key;
+  //       final qty = chunk[j].value;
+  //       final msg = results[j]?['message'];
+  //
+  //       if (msg == null) {
+  //         failed.add(code);
+  //         continue;
+  //       }
+  //
+  //       final priceListRate = (msg['price_list_rate'] ?? 0).toDouble();
+  //       final discount = (msg['discount_percentage'] ?? 0).toDouble();
+  //       final rate = priceListRate - (priceListRate * discount / 100);
+  //       final taxTemplate = msg['item_tax_template'] ?? '';
+  //       final lastPurchaseRate = (msg['last_purchase_rate'] ?? 0).toDouble();
+  //       final uom = msg['uom'] ?? '';
+  //       final name = msg['item_name'] ?? code;
+  //
+  //       final existingIndex = _itemsList.indexWhere((x) => x.itemCode == code);
+  //
+  //       if (existingIndex != -1) {
+  //         // Variant already in the order -> update it instead of duplicating
+  //         editItem(existingIndex, rate, qty, priceListRate, discount);
+  //       } else {
+  //         addItem(
+  //           rate,
+  //           qty,
+  //           name,
+  //           code,
+  //           priceListRate,
+  //           discount,
+  //           taxTemplate,
+  //           lastPurchaseRate,
+  //           uom: uom,
+  //         );
+  //         addToTotal(rate * qty);
+  //       }
+  //     }
+  //   }
+  //   return failed;
+  // }
+  Future<({List<String> failed, int added, int updated, int removed})>
+  syncVariantItems({
+    required BuildContext context,
+    required VariantMatrixResult result,
+    required String currency,
+    required String customerName,
+  }) async {
+    final failed = <String>[];
+    int added = 0, updated = 0, removed = 0;
+
+    // 1. Remove variants the user cleared
+    for (final code in result.allCodes) {
+      if ((result.quantities[code] ?? 0) > 0) continue;
+      final idx = _itemsList.indexWhere((x) => x.itemCode == code);
+      if (idx != -1) {
+        deleteItem(idx);
+        removed++;
+      }
+    }
+
+    // 2. Update existing / collect new ones
+    final toFetch = <String, double>{};
+    for (final e in result.quantities.entries) {
+      final idx = _itemsList.indexWhere((x) => x.itemCode == e.key);
+      if (idx != -1) {
+        final it = _itemsList[idx];
+        if (it.quantity != e.value) {
+          // keep the row's existing rate/discount (preserves manual edits)
+          editItem(idx, it.rate, e.value, it.priceListRate ?? it.rate,
+              it.discountPercentage ?? 0.0);
+          updated++;
+        }
+      } else {
+        toFetch[e.key] = e.value;
+      }
+    }
+
+    // 3. Fetch details ONLY for genuinely new variants
+    final entries = toFetch.entries.toList();
+    for (var i = 0; i < entries.length; i += 5) {
+      final chunk = entries.skip(i).take(5).toList();
+      final results = await Future.wait(chunk.map((e) => fetchItemDetail(
+        context: context,
+        itemCode: e.key,
+        currency: currency,
+        quantity: e.value,
+        customerName: customerName,
+      )));
+
+      for (var j = 0; j < chunk.length; j++) {
+        final code = chunk[j].key;
+        final qty = chunk[j].value;
+        final msg = results[j]?['message'];
+        if (msg == null) {
+          failed.add(code);
+          continue;
+        }
+
+        final priceListRate = (msg['price_list_rate'] ?? 0).toDouble();
+        final discount = (msg['discount_percentage'] ?? 0).toDouble();
+        final rate = priceListRate - (priceListRate * discount / 100);
+
+        addItem(
+          rate,
+          qty,
+          msg['item_name'] ?? code,
+          code,
+          priceListRate,
+          discount,
+          msg['item_tax_template'] ?? '',
+          (msg['last_purchase_rate'] ?? 0).toDouble(),
+          uom: msg['uom'] ?? '',
+        );
+        addToTotal(rate * qty);
+        added++;
+      }
+    }
+
+    notifyListeners();
+    return (failed: failed, added: added, updated: updated, removed: removed);
+  }
+  // itemCode -> parent template ('' = checked, not a variant)
+  final Map<String, String> _variantParentCache = {};
+
+  /// template name -> total qty currently in the order
+  Future<Map<String, double>> templateQtyInOrder() async {
+    final codes = _itemsList.map((i) => i.itemCode).toSet();
+
+    // only ask the server about codes we haven't resolved yet
+    final unknown =
+    codes.where((c) => !_variantParentCache.containsKey(c)).toList();
+    if (unknown.isNotEmpty) {
+      final parents = await _apiService!.getVariantParents(unknown);
+      for (final c in unknown) {
+        _variantParentCache[c] = parents[c] ?? '';
+      }
+    }
+
+    final result = <String, double>{};
+    for (final i in _itemsList) {
+      final parent = _variantParentCache[i.itemCode];
+      if (parent != null && parent.isNotEmpty) {
+        result[parent] = (result[parent] ?? 0) + i.quantity;
+      }
+    }
+    return result;
+  }
+  // order punching
 
   //Sales Quotation
   GetQuotationResponse? _quotationList;
@@ -7902,29 +8770,150 @@ Future<Map<String, dynamic>?> fetchCustomerDetails(
       return 0.0;
     }
   }
+  // Future<CreateQuotationResponse?> createQuotationWithDetails({
+  //   required String partyName,
+  //   required String transactionDate,
+  //   required String validTill,
+  //   required List<Map<String, dynamic>> items,
+  //   required BuildContext context,
+  //   required Map<String, dynamic> customerDetails,
+  //   required List<Map<String, dynamic>> itemDetails,
+  // }) async {
+  //   _isLoading = true;
+  //   _errorMessage = null;
+  //   notifyListeners();
+  //
+  //   try {
+  //     _quotationResponse = await _apiService?.createQuotation(
+  //       partyName,
+  //       transactionDate,
+  //       validTill,
+  //       items,
+  //       context,
+  //       customerDetails: customerDetails,
+  //       itemDetails: itemDetails,
+  //     );
+  //
+  //     return _quotationResponse;
+  //   } catch (e) {
+  //     _quotationResponse = null;
+  //     _errorMessage = e.toString();
+  //     debugPrint('Error creating quotation with details: $e');
+  //     return null;
+  //   } finally {
+  //     _isLoading = false;
+  //     notifyListeners();
+  //   }
+  // }
+  // Future<CreateQuotationResponse?> createQuotationWithDetails({
+  //   required String partyName,
+  //   required String transactionDate,
+  //   required String validTill,
+  //   required List<Map<String, dynamic>> items,
+  //   required BuildContext context,
+  // }) async {
+  //   _isLoading = true;
+  //   _errorMessage = null;
+  //   notifyListeners();
+  //
+  //   try {
+  //     final message = await _apiService!.createSalesTransactionWithDetails(
+  //       customerName: partyName,
+  //       items: items,
+  //       context: context,
+  //       doctype: 'Quotation',
+  //       transactionDate: transactionDate,
+  //       validTill: validTill,
+  //     );
+  //
+  //     _quotationResponse = message != null
+  //         ? CreateQuotationResponse.fromJson({'data': message['doc']})
+  //         : null;
+  //
+  //     return _quotationResponse;
+  //   } catch (e) {
+  //     _quotationResponse = null;
+  //     _errorMessage = e.toString();
+  //     debugPrint('Error creating quotation with details: $e');
+  //     return null;
+  //   } finally {
+  //     _isLoading = false;
+  //     notifyListeners();
+  //   }
+  // }
   Future<CreateQuotationResponse?> createQuotationWithDetails({
     required String partyName,
     required String transactionDate,
     required String validTill,
     required List<Map<String, dynamic>> items,
     required BuildContext context,
-    required Map<String, dynamic> customerDetails,
-    required List<Map<String, dynamic>> itemDetails,
   }) async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      _quotationResponse = await _apiService?.createQuotation(
-        partyName,
-        transactionDate,
-        validTill,
-        items,
-        context,
-        customerDetails: customerDetails,
-        itemDetails: itemDetails,
+      // Ensure we have customer/party details to check for an existing sales person
+      if (customerDetail == null || customerDetail?["name"] != partyName) {
+        await fetchCustomerDetailss(partyName, context);
+      }
+
+      List<Map<String, dynamic>>? salesTeam;
+
+      // final existingSalesTeam = customerDetail?["sales_team"];
+      // final hasSalesPerson = existingSalesTeam is List &&
+      //     existingSalesTeam.isNotEmpty &&
+      //     existingSalesTeam.any((e) =>
+      //     e is Map &&
+      //         e["sales_person"] != null &&
+      //         e["sales_person"].toString().trim().isNotEmpty);
+      //
+      // if (!hasSalesPerson) {
+      //   // fallback to logged-in user's sales person
+      //   try {
+      //     final salesPerson = await _apiService!.getSalesPersonWithCache();
+      //     salesTeam = [
+      //       {
+      //         "sales_person": salesPerson,
+      //         "allocated_percentage": 100,
+      //       }
+      //     ];
+      //   } catch (e) {
+      //     debugPrint('⚠️ Could not resolve fallback sales person: $e');
+      //     // proceed without sales_team rather than blocking quotation creation
+      //   }
+      // }
+      final existingSalesTeam = customerDetail?["sales_team"];
+      debugPrint('🔍 customerDetail sales_team: $existingSalesTeam');
+
+      final hasSalesPerson = existingSalesTeam is List &&
+          existingSalesTeam.isNotEmpty &&
+          existingSalesTeam.any((e) =>
+          e is Map &&
+              e["sales_person"] != null &&
+              e["sales_person"].toString().trim().isNotEmpty);
+
+      debugPrint('🔍 hasSalesPerson: $hasSalesPerson');
+
+      if (!hasSalesPerson) {
+        final salesPerson = await _apiService!.getSalesPersonWithCache();
+        debugPrint('🔍 resolved fallback salesPerson: $salesPerson');
+        salesTeam = [{"sales_person": salesPerson, "allocated_percentage": 100}];
+      }
+
+      final message = await _apiService!.createSalesTransactionWithDetails(
+        customerName: partyName,
+        items: items,
+        context: context,
+        doctype: 'Quotation',
+        transactionDate: transactionDate,
+        validTill: validTill,
+        salesTeam: salesTeam, // 👈 new
       );
+
+      _quotationResponse = message != null
+          ? CreateQuotationResponse.fromJson({'data': message['doc']})
+          : null;
 
       return _quotationResponse;
     } catch (e) {
@@ -7937,8 +8926,6 @@ Future<Map<String, dynamic>?> fetchCustomerDetails(
       notifyListeners();
     }
   }
-
-
   Map<String, dynamic>? _quotationDetails;
   Map<String, dynamic>? get quotationDetails => _quotationDetails;
 
@@ -8041,31 +9028,7 @@ Future<Map<String, dynamic>?> fetchCustomerDetails(
       notifyListeners();
     }
   }
-  // Future<GetQuotationResponse?> getSearchQuotation(
-  //     BuildContext context,
-  //     String quotationName,
-  //     String partyName,
-  //     ) async {
-  //   _isLoading = true;
-  //   _errorMessage = null;
-  //   notifyListeners();
-  //
-  //   try {
-  //     _quotationList = await _apiService?.getSearchQuotation(
-  //       context,
-  //       quotationName,
-  //       partyName,
-  //     );
-  //     return _quotationList;
-  //   } catch (e) {
-  //     _errorMessage = e.toString();
-  //     _quotationList = null;
-  //     return null;
-  //   } finally {
-  //     _isLoading = false;
-  //     notifyListeners();
-  //   }
-  // }
+
   Future<GetQuotationResponse?> getSearchQuotation(
       BuildContext context, {
         String? quotationName,
@@ -8487,5 +9450,121 @@ Future<Map<String, dynamic>?> fetchCustomerDetails(
     _unreadCount = 0;
     notifyListeners();
   }
+  //SettingScreen
+
+  final LocationTrackingService _locationTrackingService =
+  LocationTrackingService();
+
+  Future<bool> startLocationTracking(BuildContext context) async {
+    try {
+      if (apiService == null) {
+        debugPrint('startLocationTracking: apiService is null');
+        return false;
+      }
+
+      await _ensurePolicyLoaded();   // NEW
+
+      loggedUser = await apiService!.getLoggedInUserIdentifier();
+
+      final salesPerson = await apiService!.getSalesPersonWithCache();
+      if (salesPerson == null || salesPerson.isEmpty) {
+        debugPrint('startLocationTracking: no sales person found');
+        return false;
+      }
+      debugPrint('LocationTracking: Sales Person = $salesPerson');
+
+      final started = await _locationTrackingService.start(
+        context: context,
+        canCapture: () => _trackerPolicy.isWithinWindow(),     // NEW
+        onCapture: (latitude, longitude, dateTime) async {
+          if (!_trackerPolicy.isWithinWindow()) return;         // NEW safety net
+          try {
+            final success = await apiService!.postExecutiveTrackerLocation(
+              salesPerson: salesPerson,
+              latitude: latitude,
+              longitude: longitude,
+              dateTime: dateTime,
+            );
+            debugPrint('Executive Tracker POST result = $success');
+          } catch (e) {
+            debugPrint('Executive Tracker POST error = $e');
+          }
+        },
+      );
+
+      return started;
+    } catch (e) {
+      debugPrint('startLocationTracking Error: $e');
+      return false;
+    }
+  }
+
+  void stopLocationTracking() {
+    _locationTrackingService.stop();
+  }
+
+  bool get isLocationTrackingRunning =>
+      _locationTrackingService.isRunning;
+  bool _trackerMandatory = false;
+  bool get trackerMandatory => _trackerMandatory;
+
+  TrackerPolicy _trackerPolicy = TrackerPolicy.none;
+  TrackerPolicy get trackerPolicy => _trackerPolicy;
+
+  bool _trackerPolicyLoaded = false;
+
+
+  /// Loads the cached policy once, so a cold-start resume is window-aware
+  /// even before the network fetch completes.
+  Future<void> _ensurePolicyLoaded() async {
+    if (_trackerPolicyLoaded) return;
+    _trackerPolicy = await _sharedPrefService.getTrackerPolicy();
+    _trackerPolicyLoaded = true;
+  }
+
+  /// Reads the ERP setting (falls back to the cached value if offline).
+  Future<TrackerPolicy> refreshTrackerPolicy() async {
+    final remote = await apiService?.fetchTrackerPolicy();
+    if (remote != null) {
+      _trackerPolicy = remote;
+      await _sharedPrefService.setTrackerPolicy(remote);
+    } else {
+      _trackerPolicy = await _sharedPrefService.getTrackerPolicy();
+    }
+    _trackerPolicyLoaded = true;
+    notifyListeners();
+    return _trackerPolicy;
+  }
+
+  /// Returns true if the user may use the app.
+  Future<bool> enforceTrackerPolicy(BuildContext context) async {
+    final policy = await refreshTrackerPolicy();
+
+    if (policy.mandatory) {
+      if (isLocationTrackingRunning) return true;
+      final started = await startLocationTracking(context);
+      if (started) {
+        await _sharedPrefService.setLocationTrackingEnabled(true);
+      }
+      return started;
+    }
+
+    // Optional: resume tracking if the user had turned it on earlier.
+    // (This replaces the post-frame block in main.dart.)
+    if (!isLocationTrackingRunning &&
+        await _sharedPrefService.getLocationTrackingEnabled()) {
+      await startLocationTracking(context);
+    }
+    return true;
+  }
+
+  /// Call on logout / session expiry.
+  void resetTrackerState() {
+    _locationTrackingService.stop();
+    _trackerPolicy = TrackerPolicy.none;
+    _trackerPolicyLoaded = false;
+    notifyListeners();
+  }
+  //SettingScreen
 }
 

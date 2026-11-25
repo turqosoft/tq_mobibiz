@@ -2,13 +2,12 @@
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:sales_ordering_app/model/purchase_receipt_model.dart';
-import 'package:sales_ordering_app/utils/app_colors.dart';
-import 'package:sales_ordering_app/utils/common/common_widgets.dart';
-import 'package:sales_ordering_app/view/purchase_receipt/ItemDetailScreen.dart';
+import 'package:mobibiz/model/purchase_receipt_model.dart';
+import 'package:mobibiz/utils/app_colors.dart';
+import 'package:mobibiz/view/purchase_receipt/ItemDetailScreen.dart';
 import 'package:provider/provider.dart';
-import 'package:sales_ordering_app/provider/provider.dart';
-import 'package:sales_ordering_app/view/purchase_receipt/PurchaseReceipt.dart';
+import 'package:mobibiz/provider/provider.dart';
+import 'package:mobibiz/view/purchase_receipt/PurchaseReceipt.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class PurchaseReceiptCreateScreen extends StatefulWidget {
@@ -17,6 +16,8 @@ class PurchaseReceiptCreateScreen extends StatefulWidget {
   final String? rejectedWarehouse;
   final List<PurchaseItem> items;
   final String purchaseOrderName; // ✅ Add this
+  final bool isReadOnly;              // ✅ new
+  final String? existingReceiptName;
 
 
   PurchaseReceiptCreateScreen({
@@ -25,6 +26,8 @@ class PurchaseReceiptCreateScreen extends StatefulWidget {
     this.rejectedWarehouse,
     required this.items,
     required this.purchaseOrderName, // ✅ Add to constructor
+    this.isReadOnly = false,
+    this.existingReceiptName,
 
   });
 
@@ -38,16 +41,20 @@ class _PurchaseReceiptCreateScreenState
   final TextEditingController _postingDateController = TextEditingController(
     text: DateFormat('dd-MM-yyyy').format(DateTime.now()),
   );
-
+  late FocusNode _warehouseFocusNode;
+  late FocusNode _rejectedWarehouseFocusNode;
   late TextEditingController _supplierController;
   late TextEditingController _warehouseController;
   late TextEditingController _rejectedWarehouseController;
   bool _setPostingTime = false;
-late List<double> _orderedQuantities;
   bool _isSaved = false; // false = not saved, true = saved
-
+  bool _isSaving = false;
+  bool _isSubmitting = false;
   // ✅ Track updated items
   final Set<String> _updatedItems = {};
+  String? _currentReceiptName;
+
+
   void _markUnsaved() {
     if (_isSaved) {
       setState(() {
@@ -56,30 +63,6 @@ late List<double> _orderedQuantities;
     }
   }
 
-  // @override
-  // void initState() {
-  //   super.initState();
-  //   // Attach listeners to detect user changes
-  //   _supplierController.addListener(_markUnsaved);
-  //   _warehouseController.addListener(_markUnsaved);
-  //   _rejectedWarehouseController.addListener(_markUnsaved);
-  //   _postingDateController.addListener(_markUnsaved);
-  //
-  //   // Listeners for each item’s controllers
-  //   for (var item in widget.items) {
-  //     item.acceptedQtyController.addListener(_markUnsaved);
-  //     item.rejectedQtyController.addListener(_markUnsaved);
-  //     item.wastageQtyController.addListener(_markUnsaved);
-  //     item.excessQtyController.addListener(_markUnsaved);
-  //   }
-  //   _supplierController = TextEditingController(text: widget.supplier);
-  //   _warehouseController = TextEditingController(text: widget.warehouse);
-  //   _rejectedWarehouseController = TextEditingController();
-  // _orderedQuantities = widget.items.map((item) => item.qty).toList();
-  //
-  //   // ✅ Load saved data via provider if available
-  //   _loadSavedData();
-  // }
   @override
   void initState() {
     super.initState();
@@ -87,15 +70,16 @@ late List<double> _orderedQuantities;
     // 1️⃣ Initialize controllers FIRST
     _supplierController = TextEditingController(text: widget.supplier);
     _warehouseController = TextEditingController(text: widget.warehouse);
-    _rejectedWarehouseController = TextEditingController();
+    _rejectedWarehouseController = TextEditingController(text: widget.rejectedWarehouse);
     // _postingDateController = TextEditingController();
-
+    _warehouseFocusNode = FocusNode();
+    _rejectedWarehouseFocusNode = FocusNode();
     // 2️⃣ Now safely add listeners
     _supplierController.addListener(_markUnsaved);
     _warehouseController.addListener(_markUnsaved);
     _rejectedWarehouseController.addListener(_markUnsaved);
     _postingDateController.addListener(_markUnsaved);
-
+    _currentReceiptName = widget.existingReceiptName;
     // 3️⃣ Listeners for each item’s controllers
     for (var item in widget.items) {
       item.acceptedQtyController.addListener(_markUnsaved);
@@ -103,12 +87,6 @@ late List<double> _orderedQuantities;
       item.wastageQtyController.addListener(_markUnsaved);
       item.excessQtyController.addListener(_markUnsaved);
     }
-
-    // 4️⃣ Save ordered quantities
-    _orderedQuantities = widget.items.map((item) => item.qty).toList();
-
-    // 5️⃣ Load saved data
-    _loadSavedData();
   }
 
 
@@ -117,170 +95,76 @@ late List<double> _orderedQuantities;
     _supplierController.dispose();
     _warehouseController.dispose();
     _rejectedWarehouseController.dispose();
-    
+    _warehouseFocusNode.dispose();
+    _rejectedWarehouseFocusNode.dispose();
     super.dispose();
   }
 
-Future<void> _setPendingStatus(String purchaseOrderName) async {
-  final prefs = await SharedPreferences.getInstance();
-  await prefs.setBool('pending_status_$purchaseOrderName', true);
-  debugPrint("⚡️ Pending status set for $purchaseOrderName");
-}
-
-
-// ✅ Load Saved Data Using Provider
-  Future<void> _loadSavedData() async {
-    final provider = Provider.of<SalesOrderProvider>(context, listen: false);
-    final savedReceipt =
-    await provider.loadSavedPurchaseReceipt(widget.purchaseOrderName);
-
-    if (savedReceipt != null) {
-
-      // Load updated items state BEFORE setState
-      final prefs = await SharedPreferences.getInstance();
-      List<String>? updatedItems =
-      prefs.getStringList('updated_items_${widget.purchaseOrderName}');
-
-      // First restore all saved form fields + items
-      setState(() {
-        _supplierController.text = savedReceipt.supplier ?? '';
-        _warehouseController.text = savedReceipt.warehouse ?? '';
-        _rejectedWarehouseController.text = savedReceipt.rejectedWarehouse ?? '';
-        _setPostingTime = savedReceipt.setPostingTime == 1;
-        _postingDateController.text = savedReceipt.postingDate ?? '';
-
-        widget.items.clear();
-        widget.items.addAll(savedReceipt.items ?? []);
-// Restore qty into accepted qty controller for each item
-        for (var item in widget.items) {
-          // Restore Accepted Qty
-          item.acceptedQtyController.text = item.qty.toString();
-
-          // Restore Rejected Qty
-          if (item.rejectedQty != null) {
-            item.rejectedQtyController.text = item.rejectedQty.toString();
-          }
-
-          // Restore Wastage Qty
-          if (item.wastageQuantity != null) {
-            item.wastageQtyController.text = item.wastageQuantity.toString();
-          }
-
-          // Restore Excess Qty
-          if (item.excessQuantity != null) {
-            item.excessQtyController.text = item.excessQuantity.toString();
-          }
-        }
-        _isSaved = true;
-        _updatedItems.clear();
-        if (updatedItems != null) {
-          _updatedItems.addAll(updatedItems);
-          debugPrint("🎨 Restored updated items for ${widget.purchaseOrderName}");
-        }
-      });
-
-      // -------------------------------------------------------------
-      // 🔥 RE-FETCH ITEM DETAILS TO RESTORE `hasBatchNo` FLAG
-      // -------------------------------------------------------------
-      for (var item in widget.items) {
-        try {
-          if (item.itemCode == null || item.itemCode!.isEmpty) {
-            debugPrint("⚠ Skipping item with null itemCode");
-            continue;
-          }
-
-          final itemDetails =
-          await provider.apiService?.fetchItemDetails(item.itemCode!);
-
-          if (itemDetails != null && itemDetails['has_batch_no'] != null) {
-            item.hasBatchNo = itemDetails['has_batch_no'] == 1;
-            debugPrint("♻ Restored batch flag for ${item.itemCode}: ${item.hasBatchNo}");
-          }
-
-        } catch (e) {
-          debugPrint("❗ Error restoring batch flag for ${item.itemCode}: $e");
-        }
-      }
-
-
-      // Force rebuild AFTER restoring batch flags
-      setState(() {});
-    }
-  }
-
-
-  // ✅ Save Updated Items to SharedPreferences
-Future<void> _saveUpdatedItems() async {
-  final prefs = await SharedPreferences.getInstance();
-  await prefs.setStringList(
-    'updated_items_${widget.purchaseOrderName}',
-    _updatedItems.toList(),
-  );
-  debugPrint("💾 Updated items saved for ${widget.purchaseOrderName}");
-}
-
-
-  // ✅ Save Data Using Provider
-  Future<void> _saveData() async {
-    final provider = Provider.of<SalesOrderProvider>(context, listen: false);
-    final receipt = PurchaseReceipt(
-      supplier: _supplierController.text,
-      warehouse: _warehouseController.text,
-      rejectedWarehouse: _rejectedWarehouseController.text,
-      items: widget.items,
-      setPostingTime: _setPostingTime ? 1 : 0,
-      postingDate: _postingDateController.text,
+  void _navigateToItemScreen(PurchaseItem item) {
+    FocusScope.of(context).unfocus();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) {
+        return DraggableScrollableSheet(
+          initialChildSize: 0.85,
+          minChildSize: 0.5,
+          maxChildSize: 0.95,
+          expand: false,
+          builder: (context, scrollController) {
+            return ScaffoldMessenger( // ✅ local messenger scoped to the sheet
+              child: Builder(
+                builder: (context) => Scaffold(
+                  backgroundColor: Colors.transparent,
+                  body: Container(
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                    ),
+                    child: Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Container(
+                            width: 40,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: Colors.grey[300],
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: PurchaseReceiptItemsScreen(
+                            supplier: widget.supplier ?? '',
+                            warehouse: widget.warehouse ?? '',
+                            rejectedWarehouse: _rejectedWarehouseController.text,
+                            selectedItem: item,
+                            scrollController: scrollController,
+                            onSave: (updatedItem) {
+                              setState(() {
+                                int index = widget.items
+                                    .indexWhere((i) => i.itemCode == updatedItem.itemCode);
+                                if (index != -1) {
+                                  widget.items[index] = updatedItem;
+                                  _updatedItems.add(updatedItem.itemCode ?? "");
+                                }
+                              });
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
-
-    await provider.savePurchaseReceiptData(widget.purchaseOrderName, receipt);
   }
-
-
-// ✅ Clear Saved Data Using Provider
-Future<void> _clearSavedData() async {
-  final provider = Provider.of<SalesOrderProvider>(context, listen: false);
-  await provider.clearSavedPurchaseReceipt(widget.purchaseOrderName);
-
-  // 🧹 Clear updated items state after submission
-  final prefs = await SharedPreferences.getInstance();
-  await prefs.remove('updated_items_${widget.purchaseOrderName}');
-  _updatedItems.clear();
-
-  // ✅ Clear pending status after submission
-  await prefs.remove('pending_status_${widget.purchaseOrderName}');
-  debugPrint(
-      "🧹 Cleared saved purchase receipt, updated items, and pending status for ${widget.purchaseOrderName}");
-}
-
-
-void _navigateToItemScreen(PurchaseItem item) {
-  Navigator.push(
-    context,
-    MaterialPageRoute(
-      builder: (context) => PurchaseReceiptItemsScreen(
-        supplier: widget.supplier ?? '',
-        warehouse: widget.warehouse ?? '',
-        rejectedWarehouse: _rejectedWarehouseController.text,
-        selectedItem: item,
-        onSave: (updatedItem) {
-          setState(() {
-            int index = widget.items
-                .indexWhere((i) => i.itemCode == updatedItem.itemCode);
-            if (index != -1) {
-              widget.items[index] = updatedItem;
-              _updatedItems.add(updatedItem.itemCode ?? "");
-            }
-          });
-
-          _saveData();
-          _saveUpdatedItems();
-          _setPendingStatus(widget.purchaseOrderName); // ✅ Mark as pending
-        },
-      ),
-    ),
-  );
-}
-
 
 // ✅ Card Color Logic: Change Color for Updated Items
 Color _getCardColor(PurchaseItem item) {
@@ -291,68 +175,141 @@ Color _getCardColor(PurchaseItem item) {
 }
 
 // ✅ Submit Purchase Receipt
-  void _submitForm(BuildContext context) {
+//   void _submitForm(BuildContext context) async {
+//     if (_isSaving || _isSubmitting) return; // ✅ prevent double-tap while busy
+//
+//     FocusScope.of(context).unfocus();
+//
+//     if (_formKey.currentState!.validate()) {
+//       setState(() => _isSubmitting = true); // ✅ start loading
+//
+//       try {
+//         final provider = Provider.of<SalesOrderProvider>(context, listen: false);
+//
+//         String formattedPostingDate = "";
+//         if (_setPostingTime && _postingDateController.text.isNotEmpty) {
+//           DateTime parsedDate = DateFormat('dd-MM-yyyy').parse(_postingDateController.text);
+//           formattedPostingDate = DateFormat('yyyy-MM-dd').format(parsedDate);
+//         }
+//
+//         for (var item in widget.items) {
+//           item.qty = double.tryParse(item.acceptedQtyController.text) ?? item.qty;
+//           item.rejectedQty = double.tryParse(item.rejectedQtyController.text) ?? item.rejectedQty;
+//           item.wastageQuantity = double.tryParse(item.wastageQtyController.text) ?? item.wastageQuantity;
+//           item.excessQuantity = double.tryParse(item.excessQtyController.text) ?? item.excessQuantity;
+//           item.rejectedWarehouseController.text =
+//           item.rejectedQty > 0 ? item.rejectedWarehouseController.text : "";
+//         }
+//
+//         final itemsToSubmit = widget.items.where((item) {
+//           return (item.qty + item.rejectedQty) > 0;
+//         }).toList();
+//
+//         if (itemsToSubmit.isEmpty) {
+//           ScaffoldMessenger.of(context).showSnackBar(
+//             const SnackBar(content: Text("❗ No items with quantity to submit")),
+//           );
+//           return;
+//         }
+  List<String> _getSerialListStatic(TextEditingController controller) {
+    final text = controller.text.trim();
+    if (text.isEmpty) return [];
+    return text.split('\n').where((s) => s.trim().isNotEmpty).toList();
+  }
+  void _submitForm(BuildContext context) async {
+    if (_isSaving || _isSubmitting) return;
+
+    FocusScope.of(context).unfocus();
+
     if (_formKey.currentState!.validate()) {
-      final provider = Provider.of<SalesOrderProvider>(context, listen: false);
+      setState(() => _isSubmitting = true);
 
-      // ---------------------------------------
-      // 1️⃣ Format Posting Date
-      // ---------------------------------------
-      String formattedPostingDate = "";
-      if (_setPostingTime && _postingDateController.text.isNotEmpty) {
-        DateTime parsedDate =
-        DateFormat('dd-MM-yyyy').parse(_postingDateController.text);
-        formattedPostingDate = DateFormat('yyyy-MM-dd').format(parsedDate);
-      }
+      try {
+        final provider = Provider.of<SalesOrderProvider>(context, listen: false);
 
-      // ---------------------------------------
-      // 2️⃣ Update item values
-      // ---------------------------------------
-      for (var item in widget.items) {
-        item.qty = double.tryParse(item.acceptedQtyController.text) ?? item.qty;
-        item.rejectedQty =
-            double.tryParse(item.rejectedQtyController.text) ?? item.rejectedQty;
-        item.wastageQuantity =
-            double.tryParse(item.wastageQtyController.text) ?? item.wastageQuantity;
-        item.excessQuantity =
-            double.tryParse(item.excessQtyController.text) ?? item.excessQuantity;
+        String formattedPostingDate = "";
+        if (_setPostingTime && _postingDateController.text.isNotEmpty) {
+          DateTime parsedDate = DateFormat('dd-MM-yyyy').parse(_postingDateController.text);
+          formattedPostingDate = DateFormat('yyyy-MM-dd').format(parsedDate);
+        }
 
-        // assign rejected warehouse only when qty > 0
-        item.rejectedWarehouseController.text =
-        item.rejectedQty > 0 ? item.rejectedWarehouseController.text : "";
-      }
+        for (var item in widget.items) {
+          item.qty = double.tryParse(item.acceptedQtyController.text) ?? item.qty;
+          item.rejectedQty = double.tryParse(item.rejectedQtyController.text) ?? item.rejectedQty;
+          item.wastageQuantity = double.tryParse(item.wastageQtyController.text) ?? item.wastageQuantity;
+          item.excessQuantity = double.tryParse(item.excessQtyController.text) ?? item.excessQuantity;
+          item.rejectedWarehouseController.text =
+          item.rejectedQty > 0 ? item.rejectedWarehouseController.text : "";
+        }
 
-      // ---------------------------------------
-      // 3️⃣ Build Purchase Receipt data
-      // ---------------------------------------
-      final receipt = PurchaseReceipt(
-        supplier: _supplierController.text,
-        warehouse: _warehouseController.text,
-        rejectedWarehouse: _rejectedWarehouseController.text,
-        items: widget.items,
-        setPostingTime: _setPostingTime ? 1 : 0,
-        postingDate: formattedPostingDate,
-      );
+        // ✅ Validate serial numbers for all serialized items before proceeding
+        for (var item in widget.items) {
+          if (!item.hasSerialNo) continue;
 
-      // ---------------------------------------
-      // 4️⃣ Inject PO Name for mapping API
-      //     (THIS FIXES YOUR ERROR)
-      // ---------------------------------------
-      if (widget.purchaseOrderName.isNotEmpty) {
-        receipt.purchaseOrder = widget.purchaseOrderName;
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("❗ Purchase Order Name missing")),
+          final acceptedQty = item.qty;
+          final rejectedQty = item.rejectedQty;
+
+          final acceptedSerials = _getSerialListStatic(item.serialNoController);
+          final rejectedSerials = _getSerialListStatic(item.rejectedSerialNoController);
+
+          if (acceptedQty > 0 && acceptedSerials.length != acceptedQty.round()) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                    "❗ ${item.itemName ?? item.itemCode}: Serial count (${acceptedSerials.length}) must match Accepted Quantity (${acceptedQty.toStringAsFixed(0)})"),
+                backgroundColor: Colors.red,
+              ),
+            );
+            return;
+          }
+
+          if (rejectedQty > 0 && rejectedSerials.length != rejectedQty.round()) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                    "❗ ${item.itemName ?? item.itemCode}: Rejected serial count (${rejectedSerials.length}) must match Rejected Quantity (${rejectedQty.toStringAsFixed(0)})"),
+                backgroundColor: Colors.red,
+              ),
+            );
+            return;
+          }
+        }
+
+        final itemsToSubmit = widget.items.where((item) {
+          return (item.qty + item.rejectedQty) > 0;
+        }).toList();
+
+        if (itemsToSubmit.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text("❗ No items with quantity to submit")),
+          );
+          return;
+        }
+        final receipt = PurchaseReceipt(
+          supplier: _supplierController.text,
+          warehouse: _warehouseController.text,
+          rejectedWarehouse: _rejectedWarehouseController.text,
+          items: itemsToSubmit,
+          setPostingTime: _setPostingTime ? 1 : 0,
+          postingDate: formattedPostingDate,
         );
-        return; // stop submission
-      }
 
-      // ---------------------------------------
-      // 5️⃣ Call API
-      // ---------------------------------------
-      // provider.createPurchaseReceipt(context, receipt).then((result) {
-      provider.submitPurchaseReceipt(context, receipt).then((result) {
-        if (result == true) {
+        if (widget.purchaseOrderName.isNotEmpty) {
+          receipt.purchaseOrder = widget.purchaseOrderName;
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text("❗ Purchase Order Name missing")),
+          );
+          return;
+        }
+
+        final result = _currentReceiptName != null
+            ? await provider.updateAndSubmitPurchaseReceipt(context, _currentReceiptName!, receipt)
+            : await provider.submitPurchaseReceipt(context, receipt);
+
+        bool isSuccess = result == true || (result is Map && result["success"] == true);
+
+        if (isSuccess) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text("✅ Purchase Receipt Created")),
           );
@@ -362,28 +319,17 @@ Color _getCardColor(PurchaseItem item) {
             widget.items.clear();
           });
 
-          _clearSavedData();
+          // _clearSavedData();
 
           Navigator.pushReplacement(
             context,
-            MaterialPageRoute(
-              builder: (context) => PurchaseReceiptScreen(),
-            ),
+            MaterialPageRoute(builder: (context) => PurchaseReceiptScreen()),
           );
-        }
-
-        // Error returned as String
-        else if (result is String) {
+        } else if (result is String) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text("❗ $result"),
-              backgroundColor: Colors.red,
-            ),
+            SnackBar(content: Text("❗ $result"), backgroundColor: Colors.red),
           );
-        }
-
-        // Unknown fallback
-        else {
+        } else {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text("❌ Failed to create receipt. Please try again."),
@@ -391,7 +337,11 @@ Color _getCardColor(PurchaseItem item) {
             ),
           );
         }
-      });
+      } finally {
+        if (mounted) {
+          setState(() => _isSubmitting = false); // ✅ stop loading, even on error
+        }
+      }
     }
   }
 
@@ -417,464 +367,118 @@ Color _getCardColor(PurchaseItem item) {
 
     if (confirmed == true) {
       setState(() {
-        widget.items.removeAt(index);
-                      _orderedQuantities.removeAt(index); // 🧹 Keep it in sync
-
+        widget.items.removeAt(index); // ✅ no more parallel list to keep in sync
       });
     }
   }
+
+
   void _saveForm(BuildContext context) async {
+    if (_isSaving || _isSubmitting) return; // ✅ prevent double-tap while busy
+
+    FocusScope.of(context).unfocus();
+
     if (_formKey.currentState!.validate()) {
-      final provider = Provider.of<SalesOrderProvider>(context, listen: false);
+      setState(() => _isSaving = true); // ✅ start loading
 
-      // format posting date
-      String formattedPostingDate = "";
-      if (_setPostingTime && _postingDateController.text.isNotEmpty) {
-        DateTime parsedDate =
-        DateFormat('dd-MM-yyyy').parse(_postingDateController.text);
-        formattedPostingDate = DateFormat('yyyy-MM-dd').format(parsedDate);
-      }
+      try {
+        final provider = Provider.of<SalesOrderProvider>(context, listen: false);
 
-      // update items
-      for (var item in widget.items) {
-        item.qty = double.tryParse(item.acceptedQtyController.text) ?? item.qty;
-        item.rejectedQty =
-            double.tryParse(item.rejectedQtyController.text) ?? item.rejectedQty;
+        String formattedPostingDate = "";
+        if (_setPostingTime && _postingDateController.text.isNotEmpty) {
+          DateTime parsedDate = DateFormat('dd-MM-yyyy').parse(_postingDateController.text);
+          formattedPostingDate = DateFormat('yyyy-MM-dd').format(parsedDate);
+        }
 
-        item.wastageQuantity =
-            double.tryParse(item.wastageQtyController.text) ?? item.wastageQuantity;
+        for (var item in widget.items) {
+          item.qty = double.tryParse(item.acceptedQtyController.text) ?? item.qty;
+          item.rejectedQty = double.tryParse(item.rejectedQtyController.text) ?? item.rejectedQty;
+          item.wastageQuantity = double.tryParse(item.wastageQtyController.text) ?? item.wastageQuantity;
+          item.excessQuantity = double.tryParse(item.excessQtyController.text) ?? item.excessQuantity;
+          item.rejectedWarehouseController.text =
+          item.rejectedQty > 0 ? item.rejectedWarehouseController.text : "";
+        }
 
-        item.excessQuantity =
-            double.tryParse(item.excessQtyController.text) ?? item.excessQuantity;
+        final itemsToSubmit = widget.items.where((item) {
+          return (item.qty + item.rejectedQty) > 0;
+        }).toList();
 
-        item.rejectedWarehouseController.text =
-        item.rejectedQty > 0 ? item.rejectedWarehouseController.text : "";
-      }
+        if (itemsToSubmit.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text("❗ No items with quantity to save")),
+          );
+          return;
+        }
 
-      // build doc
-      final receipt = PurchaseReceipt(
-        supplier: _supplierController.text,
-        warehouse: _warehouseController.text,
-        rejectedWarehouse: _rejectedWarehouseController.text,
-        items: widget.items,
-        setPostingTime: _setPostingTime ? 1 : 0,
-        postingDate: formattedPostingDate,
-      );
-
-      // Add po name
-      if (widget.purchaseOrderName.isNotEmpty) {
-        receipt.purchaseOrder = widget.purchaseOrderName;
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("❗ Purchase Order Name missing")),
+        final receipt = PurchaseReceipt(
+          supplier: _supplierController.text,
+          warehouse: _warehouseController.text,
+          rejectedWarehouse: _rejectedWarehouseController.text,
+          items: itemsToSubmit,
+          setPostingTime: _setPostingTime ? 1 : 0,
+          postingDate: formattedPostingDate,
         );
-        return;
-      }
 
-      // call API as draft
-      final result =
-      await provider.savePurchaseReceipt(context, receipt);
+        if (widget.purchaseOrderName.isNotEmpty) {
+          receipt.purchaseOrder = widget.purchaseOrderName;
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text("❗ Purchase Order Name missing")),
+          );
+          return;
+        }
 
-      if (result == true) {
-        setState(() {
-          _isSaved = true;   // mark as saved
-        });
+        final result = _currentReceiptName != null
+            ? await provider.updatePurchaseReceiptDraft(context, _currentReceiptName!, receipt)
+            : await provider.savePurchaseReceipt(context, receipt);
+
+        if (result is Map && result["success"] == true) {
+          // ✅ New receipt was created — remember its name for future save/submit
+          setState(() {
+            _isSaved = true;
+            _currentReceiptName = result["name"];
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text("💾 Saved as Draft")),
+          );
+          return;
+        }
+
+        if (result == true) {
+          // ✅ Update path (updatePurchaseReceiptDraft) still returns plain true
+          setState(() => _isSaved = true);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text("💾 Saved as Draft")),
+          );
+          return;
+        }
+
+        if (result is String) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(result), backgroundColor: Colors.red),
+          );
+          return;
+        }
+
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("💾 Saved as Draft")),
+          const SnackBar(
+            content: Text("❌ Failed to save. Try again."),
+            backgroundColor: Colors.red,
+          ),
         );
-        return;
+      } finally {
+        if (mounted) {
+          setState(() => _isSaving = false); // ✅ stop loading, even on error
+        }
       }
-
-      if (result is String) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(result), backgroundColor: Colors.red),
-        );
-        return;
-      }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text("❌ Failed to save. Try again."),
-          backgroundColor: Colors.red,
-        ),
-      );
     }
   }
 
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: AppColors.primaryColor,
-        elevation: 0,
-
-        // Back button
-        leading: IconButton(
-          color: Colors.white,
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.pop(context),
-        ),
-
-        title: const Text(
-          "Purchase Receipt",
-          style: TextStyle(
-            // fontWeight: FontWeight.w600,
-            // fontSize: 18,
-              color: Colors.white
-          ),
-        ),
-
-        // Save action button
-        // actions: [
-        //   IconButton(
-        //     color: Colors.white,
-        //     icon: const Icon(Icons.save),
-        //     onPressed: () => _saveForm(context),
-        //   ),
-        // ],
-        actions: [
-          // Status Indicator
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-            child: Row(
-              children: [
-                Icon(
-                  _isSaved ? Icons.check_circle : Icons.error_outline,
-                  color: _isSaved ? Colors.greenAccent : Colors.yellowAccent,
-                  size: 20,
-                ),
-                SizedBox(width: 6),
-                Text(
-                  _isSaved ? "Saved" : "Not Saved",
-                  style: const TextStyle(color: Colors.white, fontSize: 14),
-                ),
-              ],
-            ),
-          ),
-
-          // Save Button
-          IconButton(
-            color: Colors.white,
-            icon: const Icon(Icons.save),
-            onPressed: () => _saveForm(context),
-          ),
-        ],
-
-      ),
-      body: SingleChildScrollView(
-        child: Padding(
-          padding: EdgeInsets.all(16.0),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Supplier Field (Read-Only)
-                TextFormField(
-                  controller: _supplierController,
-                  decoration: InputDecoration(labelText: "Supplier"),
-                  validator: (value) =>
-                      value!.isEmpty ? "Enter Supplier" : null,
-                  readOnly: true,
-                ),
-
-Autocomplete<String>(
-  optionsBuilder: (TextEditingValue textEditingValue) async {
-    if (textEditingValue.text.isEmpty) {
-      return const Iterable<String>.empty();
-    }
-    try {
-      final warehouseList = await Provider.of<SalesOrderProvider>(
-        context,
-        listen: false,
-      ).fetchWarehouseCodes(textEditingValue.text);
-
-      return warehouseList;
-    } catch (e) {
-      debugPrint("❗ Error fetching warehouse list: $e");
-      return const Iterable<String>.empty();
-    }
-  },
-  onSelected: (String selection) {
-    setState(() {
-      _warehouseController.text = selection; // ✅ Auto-select warehouse
-    });
-  },
-  fieldViewBuilder:
-      (context, controller, focusNode, onFieldSubmitted) {
-    controller.text = _warehouseController.text;
-
-    return TextFormField(
-      controller: controller,
-      focusNode: focusNode,
-      decoration: InputDecoration(
-        labelText: "Accepted Warehouse",
-        prefixIcon: const Icon(Icons.warehouse),
-        suffixIcon: const Icon(Icons.search),
-      ),
-      validator: (value) => value!.isEmpty ? "Enter Warehouse" : null,
-      onChanged: (value) {
-        setState(() {
-          _warehouseController.text = value;
-        });
-      },
-      // ✅ Automatically select the text when the field gains focus
-      onTap: () {
-        controller.selection = TextSelection(
-          baseOffset: 0,
-          extentOffset: controller.text.length,
-        );
-      },
-    );
-  },
-  optionsViewBuilder: (context, onSelected, options) {
-    return Align(
-      alignment: Alignment.topLeft,
-      child: Material(
-        elevation: 4,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 200),
-          child: ListView.builder(
-            padding: EdgeInsets.zero,
-            itemCount: options.length,
-            itemBuilder: (BuildContext context, int index) {
-              final String option = options.elementAt(index);
-              return ListTile(
-                title: Text(option),
-                onTap: () => onSelected(option),
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  },
-),
-
-
-
-                // Rejected Warehouse Autocomplete
-                SizedBox(height: 20),
-                Autocomplete<String>(
-                  optionsBuilder: (TextEditingValue textEditingValue) async {
-                    if (textEditingValue.text.isEmpty) {
-                      return const Iterable<String>.empty();
-                    }
-                    try {
-                      final warehouseList =
-                          await Provider.of<SalesOrderProvider>(
-                        context,
-                        listen: false,
-                      ).fetchWarehouse(textEditingValue.text);
-
-                      return warehouseList;
-                    } catch (e) {
-                      print("Error fetching warehouse list: $e");
-                      return const Iterable<String>.empty();
-                    }
-                  },
-                  onSelected: (String selection) {
-                    setState(() {
-                      _rejectedWarehouseController.text = selection;
-                    });
-                  },
-                  fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {
-                    controller.text = _rejectedWarehouseController.text;
-
-                    return TextFormField(
-                      controller: controller,
-                      focusNode: focusNode,
-                      decoration: InputDecoration(
-                        labelText: "Rejected Warehouse",
-                        prefixIcon: Icon(Icons.warehouse),
-                        suffixIcon: Icon(Icons.search),
-                      ),
-                      onChanged: (value) {
-                        setState(() {
-                          _rejectedWarehouseController.text = value;
-                        });
-                      },
-                    );
-                  },
-                  optionsViewBuilder: (context, onSelected, options) {
-                    return Align(
-                      alignment: Alignment.topLeft,
-                      child: Material(
-                        elevation: 4,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(maxHeight: 200),
-                          child: ListView.builder(
-                            padding: EdgeInsets.zero,
-                            itemCount: options.length,
-                            itemBuilder: (BuildContext context, int index) {
-                              final String option = options.elementAt(index);
-                              return ListTile(
-                                title: Text(option),
-                                onTap: () => onSelected(option),
-                              );
-                            },
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-
-                SizedBox(height: 20),
-
-                // Set Posting Time Checkbox
-                SwitchListTile(
-                  title: Text("Set Posting Date"),
-                  value: _setPostingTime,
-                  onChanged: (value) {
-                    setState(() {
-                      _setPostingTime = value;
-                    });
-                  },
-                ),
-
-                if (_setPostingTime)
-                  TextFormField(
-                    controller: _postingDateController,
-                    decoration: InputDecoration(labelText: "Posting Date"),
-                    readOnly: true,
-                    onTap: () async {
-                      DateTime? pickedDate = await showDatePicker(
-                        context: context,
-                        initialDate: DateTime.now(),
-                        firstDate: DateTime(2000),
-                        lastDate: DateTime.now(),
-                      );
-                      if (pickedDate != null) {
-                        setState(() {
-                          _postingDateController.text =
-                              DateFormat('dd-MM-yyyy').format(pickedDate);
-                        });
-                      }
-                    },
-                  ),
-
-                SizedBox(height: 20),
-
-                // **Item List Preview**
-                Text(
-                  "Items",
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-
-ListView.builder(
-  shrinkWrap: true,
-  physics: const NeverScrollableScrollPhysics(),
-  itemCount: widget.items.length,
-  itemBuilder: (context, index) {
-    final item = widget.items[index];
-    final orderedQty = _orderedQuantities[index];
-
-    return Stack(
-      children: [
-        Card(
-          margin: const EdgeInsets.symmetric(vertical: 8),
-          elevation: 4,
-          color: _getCardColor(item), // ✅ Dynamic Card Color
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Main content (item info)
-                Expanded(
-                  child: GestureDetector(
-                    onTap: () => _navigateToItemScreen(item),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          "${item.itemName ?? 'Unknown Item'} (${item.itemCode ?? 'N/A'})",
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-
-                        const SizedBox(height: 6),
-
-                        Text(
-                          "Ordered: ${orderedQty.toStringAsFixed(2)} ${item.uom ?? ''}",
-                        ),
-
-                        const SizedBox(height: 8),
-
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                "Received: ${(item.receivedQty ?? 0.0).toStringAsFixed(2)} ${item.uom ?? ''}",
-                              ),
-                            ),
-
-                            SizedBox(width: 12),
-
-                            Expanded(
-                              child: ValueListenableBuilder<TextEditingValue>(
-                                valueListenable: item.acceptedQtyController,
-                                builder: (context, value, _) {
-                                  final rawQty = double.tryParse(value.text) ?? 0.0;
-                                  final acceptedQty = rawQty < 0 ? 0.0 : rawQty;
-
-                                  return Text(
-                                    "Accepted: ${acceptedQty.toStringAsFixed(2)} ${item.uom ?? ''}",
-                                    style: const TextStyle(fontSize: 14),
-                                  );
-                                },
-                              ),
-                            ),
-                          ],
-                        )
-
-                      ],
-                    ),
-                  ),
-                ),
-
-                // Delete button
-                IconButton(
-                  icon: const Icon(Icons.delete, color: Colors.red),
-                  onPressed: () => _confirmDeleteItem(index),
-                ),
-              ],
-            ),
-          ),
-        ),
-
-        // 🔥 BATCH INDICATOR IN TOP RIGHT CORNER
-        if (item.hasBatchNo)
-          Positioned(
-            top: 14,
-            right: 8,
-            child: Container(
-              width: 12,
-              height: 12,
-              decoration: BoxDecoration(
-                color: AppColors.primaryColor,
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-
-      ],
-    );
-
-  },
-),
-
-                SizedBox(height: 20),
-
-                ElevatedButton(
-  onPressed: () async {
+  Future<void> _confirmAndSubmit(BuildContext context) async {
     final shouldSubmit = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         title: const Text("Confirm Submission"),
         content: const Text("Are you sure you want to submit this Purchase Receipt?"),
         actions: [
@@ -883,6 +487,7 @@ ListView.builder(
             child: const Text("Cancel"),
           ),
           ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryColor),
             onPressed: () => Navigator.of(context).pop(true),
             child: const Text("Submit"),
           ),
@@ -893,20 +498,540 @@ ListView.builder(
     if (shouldSubmit == true) {
       _submitForm(context);
     }
-  },
-  child: const Text("Submit Purchase Receipt"),
-),
-                const SizedBox(height: 35),
+  }
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF5F6F8),
+      appBar: AppBar(
+        backgroundColor: AppColors.primaryColor,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: Text(
+          widget.isReadOnly ? "Purchase Receipt (View)" : "Purchase Receipt",
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 18),
+        ),
+        actions: [
+          Container(
+            margin: const EdgeInsets.only(right: 4),
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.15),
+              shape: BoxShape.circle,
+            ),
+            child: Tooltip(
+              message: _isSaved ? "Saved" : "Not Saved",
+              child: Icon(
+                _isSaved ? Icons.check_circle : Icons.error_outline,
+                color: _isSaved ? Colors.greenAccent : Colors.yellowAccent,
+                size: 18,
+              ),
+            ),
+          ),
+          if (!widget.isReadOnly) ...[ // ✅ hide entirely when read-only
+            _isSaving
+                ? const Padding(
+              padding: EdgeInsets.all(12),
+              child: SizedBox(
+                width: 20, height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+              ),
+            )
+                : IconButton(
+              icon: const Icon(Icons.save),
+              color: Colors.white,
+              tooltip: "Save",
+              onPressed: (_isSaving || _isSubmitting) ? null : () => _saveForm(context),
+            ),
+            _isSubmitting
+                ? const Padding(
+              padding: EdgeInsets.all(12),
+              child: SizedBox(
+                width: 20, height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+              ),
+            )
+                : IconButton(
+              icon: const Icon(Icons.send),
+              color: Colors.white,
+              tooltip: "Submit Purchase Receipt",
+              onPressed: (_isSaving || _isSubmitting) ? null : () => _confirmAndSubmit(context),
+            ),
+          ],
+        ],
+      ),
+      body: Form(
+        key: _formKey,
+        child: Column(
+          children: [
+            // ---------- FIXED (non-scrolling) SECTION ----------
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.primaryColor.withOpacity(0.06),
+                          blurRadius: 16,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Supplier
+// Supplier
+                        Row(
+                          children: [
+                            _iconBadge(Icons.local_shipping_outlined),
+                            const SizedBox(width: 10),
+                            // Text(
+                            //   "Supplier: ",
+                            //   style: TextStyle(fontSize: 12, color: Colors.grey[500], fontWeight: FontWeight.w500),
+                            // ),
+                            Expanded(
+                              child: Text(
+                                _supplierController.text.isEmpty ? "N/A" : _supplierController.text,
+                                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
 
-              ],
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 10),
+                          child: Divider(height: 1),
+                        ),
+
+// Accepted Warehouse
+                        Row(
+                          children: [
+                            _iconBadge(Icons.warehouse_outlined),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Autocomplete<String>(
+                                textEditingController: _warehouseController, // ✅ pass your controller directly
+                                focusNode: _warehouseFocusNode,               // ✅ pass your focus node directly
+                                optionsBuilder: (TextEditingValue textEditingValue) async {
+                                  if (textEditingValue.text.isEmpty) {
+                                    return const Iterable<String>.empty();
+                                  }
+                                  try {
+                                    return await Provider.of<SalesOrderProvider>(context, listen: false)
+                                        .fetchWarehouseCodes(textEditingValue.text);
+                                  } catch (e) {
+                                    debugPrint("❗ Error fetching warehouse list: $e");
+                                    return const Iterable<String>.empty();
+                                  }
+                                },
+                                onSelected: (String selection) {
+                                  _warehouseController.text = selection; // ✅ no setState needed, controller already drives the field
+                                  _warehouseFocusNode.unfocus();
+                                  _markUnsaved();
+                                },
+                                fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {
+                                  // ✅ no more manual text syncing here
+                                  return TextFormField(
+                                    readOnly: widget.isReadOnly,
+                                    controller: controller,
+                                    focusNode: focusNode,
+                                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                                    decoration: _modernDecoration("Accepted Warehouse", suffixIcon: Icons.search),
+                                    validator: (value) => value!.isEmpty ? "Enter Warehouse" : null,
+                                    onTap: () {
+                                      controller.selection = TextSelection(
+                                        baseOffset: 0,
+                                        extentOffset: controller.text.length,
+                                      );
+                                    },
+                                  );
+                                },
+                                optionsViewBuilder: (context, onSelected, options) =>
+                                    _optionsOverlay(options, onSelected),
+                              ),
+                            ),
+                          ],
+                        ),
+
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 10),
+                          child: Divider(height: 1),
+                        ),
+
+// Rejected Warehouse
+                        Row(
+                          children: [
+                            _iconBadge(Icons.remove_shopping_cart_outlined, color: Colors.redAccent),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Autocomplete<String>(
+                                textEditingController: _rejectedWarehouseController, // ✅ direct controller
+                                focusNode: _rejectedWarehouseFocusNode,                // ✅ direct focus node
+                                optionsBuilder: (TextEditingValue textEditingValue) async {
+                                  if (textEditingValue.text.isEmpty) {
+                                    return const Iterable<String>.empty();
+                                  }
+                                  try {
+                                    return await Provider.of<SalesOrderProvider>(context, listen: false)
+                                        .fetchWarehouseCodes(textEditingValue.text);
+                                  } catch (e) {
+                                    debugPrint("Error fetching warehouse list: $e");
+                                    return const Iterable<String>.empty();
+                                  }
+                                },
+                                onSelected: (String selection) {
+                                  _rejectedWarehouseController.text = selection;
+                                  _rejectedWarehouseFocusNode.unfocus();
+                                  _markUnsaved();
+                                },
+                                fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {
+                                  return TextFormField(
+                                    readOnly: widget.isReadOnly,
+                                    controller: controller,
+                                    focusNode: focusNode,
+                                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                                    decoration: _modernDecoration("Rejected Warehouse", suffixIcon: Icons.search),
+                                  );
+                                },
+                                optionsViewBuilder: (context, onSelected, options) =>
+                                    _optionsOverlay(options, onSelected),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 10),
+                          child: Divider(height: 1),
+                        ),
+
+                        // Posting Date
+                        Row(
+                          children: [
+                            _iconBadge(Icons.calendar_today_outlined, color: Colors.orange),
+                            const SizedBox(width: 8),
+                            Text(
+                              "Posting Date",
+                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.grey[800]),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (_setPostingTime)
+                                      Flexible(
+                                        child: GestureDetector(
+                                          onTap: () async {
+                                            DateTime? pickedDate = await showDatePicker(
+                                              context: context,
+                                              initialDate: DateTime.now(),
+                                              firstDate: DateTime(2000),
+                                              lastDate: DateTime.now(),
+                                            );
+                                            if (pickedDate != null) {
+                                              setState(() {
+                                                _postingDateController.text =
+                                                    DateFormat('dd-MM-yyyy').format(pickedDate);
+                                              });
+                                            }
+                                          },
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.primaryColor.withOpacity(0.08),
+                                              borderRadius: BorderRadius.circular(8),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Flexible(
+                                                  child: Text(
+                                                    _postingDateController.text.isEmpty
+                                                        ? "Select"
+                                                        : _postingDateController.text,
+                                                    style: TextStyle(
+                                                      fontSize: 12,
+                                                      fontWeight: FontWeight.w600,
+                                                      color: AppColors.primaryColor,
+                                                    ),
+                                                    overflow: TextOverflow.ellipsis,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 4),
+                                                Icon(Icons.edit_calendar_outlined, size: 14, color: AppColors.primaryColor),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    // Transform.scale(
+                                    //   scale: 0.75,
+                                    //   child: Switch(
+                                    //     value: _setPostingTime,
+                                    //     activeColor: AppColors.primaryColor,
+                                    //     onChanged: (value) => setState(() => _setPostingTime = value),
+                                    //   ),
+                                    // ),
+                                    IgnorePointer(
+                                      ignoring: widget.isReadOnly,
+                                      child: Transform.scale(
+                                        scale: 0.75,
+                                        child: Switch(
+                                          value: _setPostingTime,
+                                          activeColor: AppColors.primaryColor,
+                                          onChanged: (value) => setState(() => _setPostingTime = value),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 14),
+
+                  Row(
+                    children: [
+                      const Text(
+                        "Items",
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryColor.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          "${widget.items.length}",
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primaryColor,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                ],
+              ),
             ),
 
-          ),
+            // ---------- SCROLLABLE ITEMS SECTION ----------
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 20),
+                itemCount: widget.items.length,
+                itemBuilder: (context, index) {
+                  final item = widget.items[index];
+                  // final orderedQty = _orderedQuantities[index];
+                  final orderedQty = item.orderedQty;
 
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 6),
+                    decoration: BoxDecoration(
+                      color: _getCardColor(item),
+                      borderRadius: BorderRadius.circular(10),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.03),
+                          blurRadius: 4,
+                          offset: const Offset(0, 1),
+                        ),
+                      ],
+                    ),
+                    child: Stack(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Expanded(
+                                child: GestureDetector(
+                                  onTap: widget.isReadOnly ? null : () => _navigateToItemScreen(item), // ✅ disabled
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      // Name + code on one line
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              item.itemName ?? 'Unknown Item',
+                                              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            item.itemCode ?? 'N/A',
+                                            style: TextStyle(fontSize: 11, color: Colors.grey[600]),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 4),
+
+                                      // Quantities in one dense row
+                                      Wrap(
+                                        spacing: 10,
+                                        runSpacing: 2,
+                                        children: [
+                                          _qtyInline("Ord", orderedQty, item.uom),
+                                          _qtyInline("Recv", item.receivedQty ?? 0.0, item.uom),
+                                          ValueListenableBuilder<TextEditingValue>(
+                                            valueListenable: item.acceptedQtyController,
+                                            builder: (context, value, _) {
+                                              final rawQty = double.tryParse(value.text) ?? 0.0;
+                                              final acceptedQty = rawQty < 0 ? 0.0 : rawQty;
+                                              return _qtyInline("Acc", acceptedQty, item.uom, highlight: true);
+                                            },
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 19),
+                                onPressed: widget.isReadOnly ? null : () => _confirmDeleteItem(index), // ✅ disabled
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (item.hasBatchNo)
+                          Positioned(
+                            top: 6,
+                            right: 6,
+                            child: Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryColor,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ),
+                        if (item.hasSerialNo)
+                          Positioned(
+                            top: 6,
+                            right: item.hasBatchNo ? 16 : 6, // ✅ shift left if batch dot is also present
+                            child: Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: Colors.orange, // different color to distinguish from batch
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
         ),
-
       ),
-
     );
   }
+  Widget _qtyInline(String label, double qty, String? uom, {bool highlight = false}) {
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: "$label ",
+            style: TextStyle(fontSize: 10.5, color: Colors.grey[600]),
+          ),
+          TextSpan(
+            text: "${qty.toStringAsFixed(2)}${uom != null ? ' $uom' : ''}",
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: highlight ? AppColors.primaryColor : Colors.black87,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+  Widget _iconBadge(IconData icon, {Color? color}) {
+    final badgeColor = color ?? AppColors.primaryColor;
+    return Container(
+      padding: const EdgeInsets.all(7),
+      decoration: BoxDecoration(
+        color: badgeColor.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Icon(icon, size: 15, color: badgeColor),
+    );
+  }
+
+  InputDecoration _modernDecoration(String label, {IconData? suffixIcon}) {
+    return InputDecoration(
+      isDense: true,
+      labelText: label,
+      labelStyle: TextStyle(fontSize: 12, color: Colors.grey[500]),
+      floatingLabelBehavior: FloatingLabelBehavior.auto,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 0, vertical: 6),
+      suffixIcon: suffixIcon != null ? Icon(suffixIcon, size: 18, color: Colors.grey[400]) : null,
+      border: InputBorder.none,
+      enabledBorder: InputBorder.none,
+      focusedBorder: InputBorder.none,
+    );
+  }
+// // ---------- Helper widgets ----------
+
+  Widget _optionsOverlay(Iterable<String> options, void Function(String) onSelected) {
+    return Align(
+      alignment: Alignment.topLeft,
+      child: Material(
+        elevation: 4,
+        borderRadius: BorderRadius.circular(10),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 200),
+          child: ListView.builder(
+            padding: EdgeInsets.zero,
+            shrinkWrap: true,
+            itemCount: options.length,
+            itemBuilder: (context, index) {
+              final option = options.elementAt(index);
+              return ListTile(
+                dense: true,
+                title: Text(option, style: const TextStyle(fontSize: 14)),
+                onTap: () => onSelected(option),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
 }

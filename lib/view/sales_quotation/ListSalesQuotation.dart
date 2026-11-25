@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import 'package:sales_ordering_app/provider/provider.dart';
-import 'package:sales_ordering_app/utils/app_colors.dart';
+import 'package:mobibiz/provider/provider.dart';
+import 'package:mobibiz/utils/app_colors.dart';
 import '../../model/get_quotation_response.dart';
 import '../new_Transcation/get_sales_order.dart';
 import 'SalesQuotation.dart';
@@ -203,64 +203,7 @@ class QuotationListTabState extends State<QuotationListTab>
     });
   }
 
-  // void _showSearchPopup(BuildContext context) {
-  //   showDialog(
-  //     context: context,
-  //     builder: (BuildContext context) {
-  //       return AlertDialog(
-  //         title: const Text('Search Quotation'),
-  //         content: Column(
-  //           mainAxisSize: MainAxisSize.min,
-  //           children: [
-  //             TextField(
-  //               controller: _quotationNameController,
-  //               decoration: const InputDecoration(
-  //                 labelText: 'Quotation Name',
-  //               ),
-  //             ),
-  //             const SizedBox(height: 10),
-  //             TextField(
-  //               controller: _partyNameController,
-  //               decoration: const InputDecoration(
-  //                 labelText: 'Party Name',
-  //               ),
-  //             ),
-  //           ],
-  //         ),
-  //         actions: [
-  //           TextButton(
-  //             onPressed: () {
-  //               Navigator.of(context).pop();
-  //             },
-  //             child: const Text('Cancel'),
-  //           ),
-  //           ElevatedButton(
-  //             onPressed: () {
-  //               _getSearchQuotationList(
-  //                 _quotationNameController.text,
-  //                 _partyNameController.text,
-  //               );
-  //               Navigator.of(context).pop();
-  //             },
-  //             child: const Text('Search'),
-  //           ),
-  //         ],
-  //       );
-  //     },
-  //   );
-  // }
-  // Future<void> _getSearchQuotationList(String? quotationName, String? partyName) async {
-  //   final provider = Provider.of<SalesOrderProvider>(context, listen: false);
-  //   try {
-  //     await provider.getSearchQuotation(
-  //       context,
-  //       quotationName ?? '',
-  //       partyName ?? '',
-  //     );
-  //   } catch (e) {
-  //     debugPrint('Error fetching quotation list: $e');
-  //   }
-  // }
+
   void _showSearchPopup(BuildContext context) {
     showDialog(
       context: context,
@@ -555,6 +498,29 @@ class QuotationListTabState extends State<QuotationListTab>
                     ],
                   ),
 
+                  // subtitle: Column(
+                  //   crossAxisAlignment: CrossAxisAlignment.start,
+                  //   children: [
+                  //     Text(
+                  //       'Date: ${_formatDate(qtn.transactionDate)}\n'
+                  //           'Valid Till: ${_formatDate(qtn.validTill)}',
+                  //       style: const TextStyle(height: 1.4),
+                  //     ),
+                  //     if (qtn.status == 'Open') ...[
+                  //       const SizedBox(height: 6),
+                  //       Row(
+                  //         children: [
+                  //           Icon(Icons.touch_app, size: 13, color: Colors.blue.shade600),
+                  //           const SizedBox(width: 3),
+                  //           Text(
+                  //             "Hold to create Sales Order",
+                  //             style: TextStyle(fontSize: 11, color: Colors.blue.shade600),
+                  //           ),
+                  //         ],
+                  //       ),
+                  //     ],
+                  //   ],
+                  // ),
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -563,6 +529,25 @@ class QuotationListTabState extends State<QuotationListTab>
                             'Valid Till: ${_formatDate(qtn.validTill)}',
                         style: const TextStyle(height: 1.4),
                       ),
+                      if (qtn.company != null && qtn.company!.isNotEmpty) ...[  // ✅
+                        const SizedBox(height: 2),
+                        Row(
+                          children: [
+                            const Icon(Icons.business, size: 12, color: Colors.black54),
+                            const SizedBox(width: 3),
+                            Expanded(
+                              child: Text(
+                                qtn.company!,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.black54,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                       if (qtn.status == 'Open') ...[
                         const SizedBox(height: 6),
                         Row(
@@ -749,7 +734,7 @@ class QuotationListTabState extends State<QuotationListTab>
                                     _dialogRow("Customer", quotationData['party_name']),
                                     _dialogRow("Status", quotationData['status']),
                                     _dialogRow("Valid Till", _formatDate(quotationData['valid_till'])),
-
+                                    _dialogRow("Company", quotationData['company']),
                                     const Divider(height: 16),
 
                                     _sectionHeader("Financials"),

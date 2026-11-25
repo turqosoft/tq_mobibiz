@@ -1,5 +1,5 @@
 // import 'package:flutter/material.dart';
-// import 'package:sales_ordering_app/utils/common/common_widgets.dart';
+// import 'package:mobibiz/utils/common/common_widgets.dart';
 
 // class ProfileView extends StatefulWidget {
 //   const ProfileView({super.key});
@@ -27,9 +27,9 @@
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:sales_ordering_app/provider/provider.dart';
-import 'package:sales_ordering_app/utils/common/common_widgets.dart';
-import 'package:sales_ordering_app/utils/sharedpreference.dart';
+import 'package:mobibiz/provider/provider.dart';
+import 'package:mobibiz/utils/common/common_widgets.dart';
+import 'package:mobibiz/utils/sharedpreference.dart';
 
 class ProfilePage extends StatefulWidget {
   @override

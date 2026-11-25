@@ -11,62 +11,96 @@ import 'package:mime/mime.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 // import 'package:intl/intl.dart';
-import 'package:sales_ordering_app/model/attendance_model.dart';
-import 'package:sales_ordering_app/model/brand_list_response.dart';
-import 'package:sales_ordering_app/model/category_list_model.dart';
-import 'package:sales_ordering_app/model/checkin_checkout_model.dart';
-import 'package:sales_ordering_app/model/class_group_list_model.dart';
-import 'package:sales_ordering_app/model/current_stock_response.dart';
-import 'package:sales_ordering_app/model/customer_details.dart';
-import 'package:sales_ordering_app/model/customer_list_model.dart';
-import 'package:sales_ordering_app/model/employee_details.dart';
-import 'package:sales_ordering_app/model/get_payement_receipt_model.dart';
-import 'package:sales_ordering_app/model/get_sales_invoice_response.dart';
-import 'package:sales_ordering_app/model/get_sales_order_response.dart';
-import 'package:sales_ordering_app/model/home_tile_response.dart';
-import 'package:sales_ordering_app/model/item_list_model.dart';
-import 'package:sales_ordering_app/model/login_model.dart';
-import 'package:sales_ordering_app/model/material_request_model.dart';
-import 'package:sales_ordering_app/model/mode_of_payement.dart';
-import 'package:sales_ordering_app/model/payment_type_paid_to_response.dart';
-import 'package:sales_ordering_app/model/recipet_model.dart';
-import 'package:sales_ordering_app/model/sales_order_response.dart';
-// import 'package:sales_ordering_app/model/stock_reconciliation_model.dart';
-import 'package:sales_ordering_app/model/supplier_pricing_model.dart';
-import 'package:sales_ordering_app/model/user_details_model.dart';
-import 'package:sales_ordering_app/provider/provider.dart';
-import 'package:sales_ordering_app/service/user_cache_service.dart';
-import 'package:sales_ordering_app/utils/sharedpreference.dart';
-import 'package:sales_ordering_app/view/login.dart';
+import 'package:mobibiz/model/attendance_model.dart';
+import 'package:mobibiz/model/brand_list_response.dart';
+import 'package:mobibiz/model/category_list_model.dart';
+import 'package:mobibiz/model/checkin_checkout_model.dart';
+import 'package:mobibiz/model/class_group_list_model.dart';
+import 'package:mobibiz/model/current_stock_response.dart';
+import 'package:mobibiz/model/customer_details.dart';
+import 'package:mobibiz/model/customer_list_model.dart';
+import 'package:mobibiz/model/employee_details.dart';
+import 'package:mobibiz/model/get_payement_receipt_model.dart';
+import 'package:mobibiz/model/get_sales_invoice_response.dart';
+import 'package:mobibiz/model/get_sales_order_response.dart';
+import 'package:mobibiz/model/home_tile_response.dart';
+import 'package:mobibiz/model/item_list_model.dart';
+import 'package:mobibiz/model/login_model.dart';
+import 'package:mobibiz/model/material_request_model.dart';
+import 'package:mobibiz/model/mode_of_payement.dart';
+import 'package:mobibiz/model/payment_type_paid_to_response.dart';
+import 'package:mobibiz/model/recipet_model.dart';
+import 'package:mobibiz/model/sales_order_response.dart';
+// import 'package:mobibiz/model/stock_reconciliation_model.dart';
+import 'package:mobibiz/model/supplier_pricing_model.dart';
+import 'package:mobibiz/model/user_details_model.dart';
+import 'package:mobibiz/provider/provider.dart';
+import 'package:mobibiz/service/user_cache_service.dart';
+import 'package:mobibiz/utils/sharedpreference.dart';
+import 'package:mobibiz/view/login.dart';
 import 'package:provider/provider.dart';
 import 'dart:io';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:sales_ordering_app/model/customer_list_model.dart'as customer_models;
-import 'package:sales_ordering_app/model/customer_list_model.dart' as customer;
+import 'package:mobibiz/model/customer_list_model.dart'as customer_models;
+import 'package:mobibiz/model/customer_list_model.dart' as customer;
 
 import 'package:http_parser/http_parser.dart';
 
-// import 'package:sales_ordering_app/view/material_demand/material_demand.dart';
-import 'package:sales_ordering_app/model/material_demand_model.dart';
+// import 'package:mobibiz/view/material_demand/material_demand.dart';
+import 'package:mobibiz/model/material_demand_model.dart';
 
 import '../model/create_quotation_response.dart';
 import '../model/get_quotation_response.dart';
 import '../model/pos_invoice_model.dart';
-// import 'package:sales_ordering_app/model/sales_invoice_model.dart';
+import '../utils/common/session_manager.dart';
+import '../utils/common/tracker_policy.dart';
+import '../view/current_stock/current_stock_list.dart';
+// import 'package:mobibiz/model/sales_invoice_model.dart';
 
 class ApiService {
   final String baseUrl;
   final Dio _dio;
   final SharedPrefService _sharedPrefService = SharedPrefService();
   final apiErrorHandler = ApiErrorHandler();
+  // ApiService({required this.baseUrl})
+  //     : _dio = Dio(BaseOptions(baseUrl: baseUrl));
   ApiService({required this.baseUrl})
-      : _dio = Dio(BaseOptions(baseUrl: baseUrl));
+      : _dio = Dio(BaseOptions(
+    baseUrl: baseUrl,
+    extra: {'withCredentials': true}, // <-- add this
+  ));
   // Strips /api to get the root server URL for file paths
   String get serverUrl => baseUrl.endsWith('/api')
       ? baseUrl.substring(0, baseUrl.length - 4)
       : baseUrl;
 
+  // Checks session validity via Frappe's get_logged_user endpoint.
+  // Valid session -> { "message": "ryan@turqosoft.com" }
+  // Expired/invalid session -> missing/empty message, or non-200 response.
+  Future<bool> checkSessionValid() async {
+    try {
+      final response = await _dio.get(
+        '/method/frappe.auth.get_logged_user',
+        options: Options(
+          validateStatus: (status) => status! < 500,
+        ),
+      );
+
+      if (response.statusCode == 200) {
+        final data = response.data;
+        if (data is Map &&
+            data['message'] is String &&
+            (data['message'] as String).isNotEmpty) {
+          return true;
+        }
+      }
+      return false;
+    } catch (e) {
+      debugPrint('checkSessionValid error: $e');
+      return false;
+    }
+  }
   Future<String> getAppVersion() async {
     final PackageInfo packageInfo = await PackageInfo.fromPlatform();
     return '${packageInfo.version} (${packageInfo.buildNumber})';
@@ -361,6 +395,58 @@ class ApiService {
       throw Exception('Failed to fetch  data');
     }
   }
+  Future<List<SearchResult>> globalSearch(
+      BuildContext context,
+      String query,
+      List<String> doctypes,
+      ) async {
+    final cookies = await _sharedPrefService.getCookies();
+
+    // One request per doctype, all in parallel. A failure on one doctype
+    // (e.g. no read permission) must not break the others.
+    final futures = doctypes.map((doctype) async {
+      try {
+        final response = await _dio.get(
+          '/method/frappe.desk.search.search_link',
+          queryParameters: {
+            'doctype': doctype,
+            'txt': query,
+            'page_length': 5,
+          },
+          options: Options(
+            headers: {
+              'Content-Type': 'application/json',
+              'Cookie': cookies,
+            },
+            validateStatus: (status) => status! < 500,
+          ),
+        );
+
+        if (response.statusCode != 200 || response.data == null) {
+          return <SearchResult>[];
+        }
+
+        // search_link returns the list under "results" on recent Frappe
+        // versions and under "message" on older ones - handle both.
+        final data = response.data;
+        final list = (data['results'] ?? data['message']) as List? ?? [];
+
+        return list.map<SearchResult>((e) {
+          return SearchResult(
+            doctype: doctype,
+            name: (e['value'] ?? '').toString(),
+            description: e['description']?.toString(),
+          );
+        }).toList();
+      } catch (e) {
+        debugPrint('Global search failed for $doctype: $e');
+        return <SearchResult>[];
+      }
+    }).toList();
+
+    final results = await Future.wait(futures);
+    return results.expand((r) => r).toList();
+  }
 //profile
 
   Future<Map<String, dynamic>?> fetchUserDetails(String email) async {
@@ -643,7 +729,7 @@ class ApiService {
   Future<List<customer.Data>> fetchCustomers(BuildContext context) async {
     // Fetch customers with latitude and longitude fields
     const url =
-        '/resource/Customer?fields=["name","customer_name","latitude","longitude"]'
+        '/resource/Customer?fields=["name","customer_name","latitude","longitude","primary_address","customer_group","mobile_no"]'
         '&filters=[["Customer","disabled","=",0]]&limit_page_length=None';
 
     try {
@@ -1043,13 +1129,13 @@ class ApiService {
         String? loggedUser,
       }) async {
     final url = '/resource/Customer';
-    List filters = [];
+    List filters = [["disabled","=","0"]];
     if (filterBySalesPerson && salesPerson != null) {
       filters.add(["Sales Team", "sales_person", "=", salesPerson]);
     }
     // ⭐ Add liked filter
     if (onlyLiked && loggedUser != null) {
-      filters.add(["Customer", "_liked_by", "like", "%$loggedUser%"]);
+      filters.add(["Customer", "_liked_by", "like", "%$loggedUser%"],);
     }
     final queryParams = {
       "fields": jsonEncode([
@@ -2137,11 +2223,56 @@ Future<Map<String, dynamic>?> fetchMaterialRequests(
   //mtq search
 
 //mtq wh
+//   Future<List<String>> fetchWarehouseCodes(String query) async {
+//     final url =
+//         '/resource/Warehouse?filters=[["Warehouse","name","like","%$query%"]]&fields=["name"]';
+//
+//     try {
+//       final cookies = await _sharedPrefService.getCookies();
+//       final response = await _dio.get(
+//         url,
+//         options: Options(
+//           headers: {
+//             'Content-Type': 'application/json',
+//             'Cookie': cookies,
+//           },
+//           validateStatus: (status) {
+//             return status! < 500;
+//           },
+//         ),
+//       );
+//
+//       if (response.statusCode == 200) {
+//         return List<String>.from(
+//             response.data['data'].map((item) => item['name']));
+//       } else {
+//         throw Exception('Failed to fetch warehouse codes');
+//       }
+//     } on DioException catch (e) {
+//       debugPrint('DioException: ${e.message}');
+//       throw Exception('Failed to fetch warehouse codes');
+//     } catch (e) {
+//       debugPrint('Exception: $e');
+//       throw Exception('Failed to fetch warehouse codes');
+//     }
+//   }
   Future<List<String>> fetchWarehouseCodes(String query) async {
-    final url =
-        '/resource/Warehouse?filters=[["Warehouse","name","like","%$query%"]]&fields=["name"]';
-
     try {
+      final company = await _sharedPrefService.getCompany();
+
+      final filters = jsonEncode([
+        ["Warehouse", "company", "in", ["", company]],
+        ["Warehouse", "is_group", "=", 0],
+      ]);
+      final filterString = Uri.encodeComponent(filters);
+
+      final url = '/method/frappe.desk.search.search_link'
+          '?doctype=Warehouse'
+          '&reference_doctype=Purchase Receipt'
+          '&txt=$query'
+          '&filters=$filterString';
+          // '&link_fieldname=rejected_warehouse';
+
       final cookies = await _sharedPrefService.getCookies();
       final response = await _dio.get(
         url,
@@ -2157,8 +2288,11 @@ Future<Map<String, dynamic>?> fetchMaterialRequests(
       );
 
       if (response.statusCode == 200) {
-        return List<String>.from(
-            response.data['data'].map((item) => item['name']));
+        final results = response.data['message'] as List?;
+        if (results == null) return [];
+
+        // ✅ search_link returns [{"value": "Warehouse Name", "description": "..."}]
+        return results.map<String>((item) => item['value'].toString()).toList();
       } else {
         throw Exception('Failed to fetch warehouse codes');
       }
@@ -2172,399 +2306,6 @@ Future<Map<String, dynamic>?> fetchMaterialRequests(
   }
 //mtq wh
 
-//job card list
-  Future<List<dynamic>?> fetchJobCards(
-      BuildContext context, int limitStart, int limitPageLength) async {
-    final url =
-        '/resource/Job Card?fields=["name","work_order","production_item","status","for_quantity","operation","workstation_type","wip_warehouse"]&limit_start=$limitStart&limit_page_length=$limitPageLength';
-
-    try {
-      final cookies = await _sharedPrefService.getCookies();
-
-      debugPrint('Requesting Job Cards from URL: ${baseUrl + url}');
-      final response = await _dio.get(
-        url,
-        options: Options(
-          headers: {
-            'Content-Type': 'application/json',
-            'Cookie': cookies,
-          },
-          validateStatus: (status) {
-            return status! < 500;
-          },
-        ),
-      );
-
-      // Add this line to print the full response data
-      debugPrint('Response data: ${response.data}');
-
-      debugPrint('Response status: ${response.statusCode}');
-      if (response.statusCode == 200) {
-        return response.data['data']; // Return the job cards
-      } else {
-        apiErrorHandler.handleHttpError(context, response);
-        return null;
-      }
-    } on DioException catch (e) {
-      debugPrint('DioException: ${e.message}');
-      if (e.response != null) {
-        debugPrint('Response data: ${e.response?.data}');
-      }
-      throw Exception('Failed to fetch Job Cards');
-    } catch (e) {
-      debugPrint('Exception: $e');
-      throw Exception('Failed to fetch Job Cards');
-    }
-  }
-
-//job card list
-
-//job card detail
-
-  Future<Map<String, dynamic>?> fetchJobCardDetails(
-      BuildContext context, String jobCardName) async {
-    final url = '/resource/Job Card/$jobCardName';
-
-    try {
-      final cookies = await _sharedPrefService.getCookies();
-
-      debugPrint('Requesting Job Card Details from URL: ${baseUrl + url}');
-      final response = await _dio.get(
-        url,
-        options: Options(
-          headers: {
-            'Content-Type': 'application/json',
-            'Cookie': cookies,
-          },
-          validateStatus: (status) {
-            return status! < 500;
-          },
-        ),
-      );
-
-      debugPrint('Response status: ${response.statusCode}');
-      debugPrint('Response data: ${response.data}');
-
-      if (response.statusCode == 200) {
-        return response.data['data']; // Return the job card details
-      } else {
-        apiErrorHandler.handleHttpError(context, response);
-        return null;
-      }
-    } on DioException catch (e) {
-      debugPrint('DioException: ${e.message}');
-      if (e.response != null) {
-        debugPrint('Response data: ${e.response?.data}');
-      }
-      throw Exception('Failed to fetch Job Card details');
-    } catch (e) {
-      debugPrint('Exception: $e');
-      throw Exception('Failed to fetch Job Card details');
-    }
-  }
-
-//job card detail
-
-//jm
-
-  Future<bool> submitMaterialTransfer(
-      BuildContext context, Map<String, dynamic> materialTransferData) async {
-    final url = '/resource/Stock Entry';
-
-    try {
-      final cookies = await _sharedPrefService.getCookies();
-
-      debugPrint('Submitting Material Transfer to URL: ${baseUrl + url}');
-      debugPrint('Payload: ${materialTransferData.toString()}');
-
-      final response = await _dio.post(
-        url,
-        data: materialTransferData,
-        options: Options(
-          headers: {
-            'Content-Type': 'application/json',
-            'Cookie': cookies,
-          },
-          validateStatus: (status) {
-            return status! < 500;
-          },
-        ),
-      );
-
-      debugPrint('Response status: ${response.statusCode}');
-      debugPrint('Response data: ${response.data}');
-
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        return true; // Successfully submitted
-      } else {
-        apiErrorHandler.handleHttpError(context, response);
-        return false;
-      }
-    } on DioException catch (e) {
-      debugPrint('DioException: ${e.message}');
-      if (e.response != null) {
-        debugPrint('Response data: ${e.response?.data}');
-      }
-      throw Exception('Failed to submit Material Transfer');
-    } catch (e) {
-      debugPrint('Exception: $e');
-      throw Exception('Failed to submit Material Transfer');
-    }
-  }
-
-//jm
-
-// Fetch employees based on name or code for search
-
-  Future<List<dynamic>?> fetchEmployees(
-      BuildContext context, String employeeQuery) async {
-    // Build filters dynamically
-    final filters = [
-      ["Employee", "name", "like", "%$employeeQuery%"],
-      ["Employee", "employee_name", "like", "%$employeeQuery%"],
-    ];
-
-    // Encode filters for the URL
-    final url =
-        '/resource/Employee?fields=["name","employee_name"]&or_filters=${Uri.encodeComponent(jsonEncode(filters))}';
-
-    try {
-      final cookies = await _sharedPrefService.getCookies();
-
-      debugPrint('Requesting Employees from URL: ${baseUrl + url}');
-      final response = await _dio.get(
-        url,
-        options: Options(
-          headers: {
-            'Content-Type': 'application/json',
-            'Cookie': cookies,
-          },
-          validateStatus: (status) {
-            return status! < 500;
-          },
-        ),
-      );
-
-      debugPrint('Response status: ${response.statusCode}');
-      debugPrint('Response data: ${response.data}');
-
-      if (response.statusCode == 200) {
-        return response.data['data']; // Return the employees
-      } else {
-        apiErrorHandler.handleHttpError(context, response);
-        return null;
-      }
-    } catch (e) {
-      debugPrint('Error fetching Employees: $e');
-      throw Exception('Failed to fetch Employees');
-    }
-  }
-
-//search job card employee
-//update  employee to job card
-  Future<void> updateJobCard(BuildContext context, String jobCardName,
-      Map<String, dynamic> payload) async {
-    final url = '/resource/Job Card/$jobCardName';
-
-    try {
-      final cookies = await _sharedPrefService.getCookies();
-
-      final response = await _dio.put(
-        url,
-        data: payload,
-        options: Options(
-          headers: {
-            'Content-Type': 'application/json',
-            'Cookie': cookies,
-          },
-        ),
-      );
-
-      if (response.statusCode != 200) {
-        apiErrorHandler.handleHttpError(context, response);
-      }
-    } catch (e) {
-      debugPrint('Error updating job card: $e');
-      throw Exception('Failed to update Job Card');
-    }
-  }
-//update employee
-
-//employee name fetching to display
-  Future<String?> fetchEmployeeName(
-      BuildContext context, String employeeId) async {
-    final url =
-        '/resource/Employee?fields=["name","employee_name"]&filters=[["name","=","$employeeId"]]';
-
-    try {
-      final cookies = await _sharedPrefService.getCookies();
-      final response = await _dio.get(
-        url,
-        options: Options(
-          headers: {
-            'Content-Type': 'application/json',
-            'Cookie': cookies,
-          },
-        ),
-      );
-
-      if (response.statusCode == 200) {
-        final data = response.data['data'];
-        if (data != null && data.isNotEmpty) {
-          return data.first['employee_name'];
-        }
-      }
-      return null;
-    } catch (e) {
-      debugPrint('Error fetching employee name: $e');
-      return null;
-    }
-  }
-
-//employee name fetching to display
-
-//
-//work order list
-  Future<List<dynamic>?> fetchWorkOrders(
-      BuildContext context, int limitStart, int limitPageLength) async {
-    final url =
-        '/resource/Work Order?fields=["production_item","item_name","name","status","creation"]&limit_start=$limitStart&limit_page_length=$limitPageLength';
-
-    try {
-      final cookies = await _sharedPrefService.getCookies();
-
-      debugPrint('Requesting Work Orders from URL: ${baseUrl + url}');
-      final response = await _dio.get(
-        url,
-        options: Options(
-          headers: {
-            'Content-Type': 'application/json',
-            'Cookie': cookies,
-          },
-          validateStatus: (status) {
-            return status! < 500;
-          },
-        ),
-      );
-
-      debugPrint('Response status: ${response.statusCode}');
-      debugPrint('Response data: ${response.data}');
-
-      if (response.statusCode == 200) {
-        return response.data['data']; // Return the work orders
-      } else {
-        apiErrorHandler.handleHttpError(context, response);
-        return null;
-      }
-    } on DioException catch (e) {
-      debugPrint('DioException: ${e.message}');
-      if (e.response != null) {
-        debugPrint('Response data: ${e.response?.data}');
-      }
-      throw Exception('Failed to fetch Work Orders');
-    } catch (e) {
-      debugPrint('Exception: $e');
-      throw Exception('Failed to fetch Work Orders');
-    }
-  }
-//work order list
-
-//work order count
-
-  Future<int> fetchWorkOrderCount(BuildContext context,
-      {String? searchQuery}) async {
-    final filters = [];
-    if (searchQuery != null && searchQuery.isNotEmpty) {
-      filters.add(["item_name", "like", "%$searchQuery%"]);
-      filters.add(["production_item", "like", "%$searchQuery%"]);
-      filters.add(["name", "like", "%$searchQuery%"]);
-    }
-
-    final url =
-        '/resource/Work Order?fields=["count(name)"]&or_filters=${Uri.encodeComponent(jsonEncode(filters))}';
-
-    try {
-      final cookies = await _sharedPrefService.getCookies();
-
-      debugPrint('Requesting Work Order Count from URL: ${baseUrl + url}');
-      final response = await _dio.get(
-        url,
-        options: Options(
-          headers: {
-            'Content-Type': 'application/json',
-            'Cookie': cookies,
-          },
-          validateStatus: (status) {
-            return status! < 500;
-          },
-        ),
-      );
-
-      debugPrint('Response status: ${response.statusCode}');
-      debugPrint('Response data: ${response.data}');
-
-      if (response.statusCode == 200) {
-        return response.data['data'][0]['count(name)'] ?? 0;
-      } else {
-        apiErrorHandler.handleHttpError(context, response);
-        return 0;
-      }
-    } on DioException catch (e) {
-      debugPrint('DioException: ${e.message}');
-      throw Exception('Failed to fetch Work Order Count');
-    } catch (e) {
-      debugPrint('Exception: $e');
-      throw Exception('Failed to fetch Work Order Count');
-    }
-  }
-
-//work order count
-
-//wk filter
-  Future<List<dynamic>?> searchWorkOrders(
-      BuildContext context, String? searchQuery) async {
-    final filters = [];
-    if (searchQuery != null && searchQuery.isNotEmpty) {
-      filters.add(["Work Order", "item_name", "like", "%$searchQuery%"]);
-      filters.add(["Work Order", "production_item", "like", "%$searchQuery%"]);
-      filters.add(["Work Order", "name", "like", "%$searchQuery%"]);
-    }
-
-    final url =
-        '/resource/Work Order?fields=["production_item","item_name","name","status","creation"]&or_filters=${Uri.encodeComponent(jsonEncode(filters))}';
-
-    try {
-      final cookies = await _sharedPrefService.getCookies();
-
-      debugPrint('Searching Work Orders from URL: ${baseUrl + url}');
-      final response = await _dio.get(
-        url,
-        options: Options(
-          headers: {
-            'Content-Type': 'application/json',
-            'Cookie': cookies,
-          },
-          validateStatus: (status) {
-            return status! < 500;
-          },
-        ),
-      );
-
-      debugPrint('Response status: ${response.statusCode}');
-      debugPrint('Response data: ${response.data}');
-
-      if (response.statusCode == 200) {
-        return response.data['data']; // Return filtered work orders
-      } else {
-        apiErrorHandler.handleHttpError(context, response);
-        return null;
-      }
-    } catch (e) {
-      debugPrint('Error searching Work Orders: $e');
-      throw Exception('Failed to search Work Orders');
-    }
-  }
-//wk filter
 
 // material demand
 Future<String?> getLoggedInUserIdentifier() async {
@@ -4793,7 +4534,43 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
     return [];
   }
 //pick item
+  Future<List<String>> fetchBranchList(String txt) async {
+    try {
+      final cookies = await _sharedPrefService.getCookies();
 
+      final response = await _dio.get(
+        '/method/frappe.desk.search.search_link',
+        queryParameters: {
+          'txt': txt,
+          'doctype': 'Branch',
+          'page_length': 20,
+          'link_fieldname': 'branch',
+          'query': 'erpnext.controllers.queries.get_filtered_dimensions',
+        },
+        options: Options(
+          headers: {
+            'Content-Type': 'application/json',
+            'Cookie': cookies,
+          },
+        ),
+      );
+
+      if (response.statusCode == 200) {
+        final List results = response.data['message'] ?? [];
+        // Each result is typically {"value": "Branch A", "description": "..."}
+        return results
+            .map<String>((e) => (e['value'] ?? '').toString())
+            .where((v) => v.isNotEmpty)
+            .toList();
+      } else {
+        debugPrint("Failed to fetch branch list: ${response.data}");
+        return [];
+      }
+    } catch (e) {
+      debugPrint("Error fetching branch list: $e");
+      return [];
+    }
+  }
 // purchase receipt
 
   Future<String?> getUserBranch(BuildContext context) async {
@@ -4835,15 +4612,44 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
     }
   }
 
-
-  /// Fetch Purchase Receipts based on user branch
-  Future<List<dynamic>?> fetchPurchaseOrders(BuildContext context, {int offset = 0, int limit = 60}) async {
+  Future<List<dynamic>?> fetchPurchaseOrders(
+      BuildContext context, {
+        int offset = 0,
+        int limit = 60,
+        DateTime? fromDate,
+        DateTime? toDate,
+        String? supplier, // ✅ new
+      }) async {
     try {
       final branch = await getUserBranch(context);
-      if (branch == null) return null;
 
-      final filterString = Uri.encodeComponent(jsonEncode([["branch", "=", branch]]));
-      final url = '/resource/Purchase Order?filters=$filterString&fields=["name","supplier","status","schedule_date","set_warehouse"]&limit_start=$offset&limit_page_length=$limit&order_by=creation desc';
+      final DateTime effectiveFrom = fromDate ?? DateTime.now();
+      final DateTime effectiveTo = toDate ?? DateTime.now();
+
+      final String fromStr = DateFormat('yyyy-MM-dd').format(effectiveFrom);
+      final String toStr = DateFormat('yyyy-MM-dd').format(effectiveTo);
+
+      final List<List<dynamic>> filterList = [
+        ["transaction_date", ">=", fromStr],
+        ["transaction_date", "<=", toStr],
+        ["status", "!=", "Draft"],
+      ];
+      // if (branch != null && branch.toString().trim().isNotEmpty) {
+      //   filterList.add(["branch", "=", branch]);
+      // }
+      if (branch != null && branch.toString().trim().isNotEmpty) {
+        // ✅ show this branch's orders AND orders with no branch set
+        filterList.add(["branch", "in", [branch, ""]]);
+      }
+      if (supplier != null && supplier.trim().isNotEmpty) { // ✅ new
+        filterList.add(["supplier", "=", supplier]);
+      }
+
+      final filterString = Uri.encodeComponent(jsonEncode(filterList));
+
+      final url = '/resource/Purchase Order?filters=$filterString'
+          '&fields=["name","supplier","status","schedule_date","set_warehouse","transaction_date"]'
+          '&limit_start=$offset&limit_page_length=$limit&order_by=creation desc';
 
       final cookies = await _sharedPrefService.getCookies();
       final response = await _dio.get(
@@ -4855,6 +4661,45 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
     } catch (e) {
       debugPrint('Exception: $e');
       return null;
+    }
+  }
+  Future<List<String>> fetchSupplierList(String query) async {
+    try {
+      final url = '/method/frappe.desk.search.search_link'
+          '?txt=${Uri.encodeQueryComponent(query)}'
+          '&doctype=Supplier'
+          '&ignore_user_permissions=0'
+          '&reference_doctype=Purchase Order'
+          '&page_length=10'
+          '&link_fieldname=supplier';
+
+      final cookies = await _sharedPrefService.getCookies();
+      final response = await _dio.get(
+        url,
+        options: Options(
+          headers: {
+            'Content-Type': 'application/json',
+            'Cookie': cookies,
+          },
+          validateStatus: (status) => status != null && status < 500,
+        ),
+      );
+
+      if (response.statusCode == 200) {
+        final results = response.data['message'] as List?;
+        if (results == null) return [];
+
+        // search_link returns [{"value": "Supplier Name", "description": "..."}]
+        return results.map<String>((item) => item['value'].toString()).toList();
+      } else {
+        throw Exception('Failed to fetch supplier list');
+      }
+    } on DioException catch (e) {
+      debugPrint('DioException: ${e.message}');
+      throw Exception('Failed to fetch supplier list');
+    } catch (e) {
+      debugPrint('Exception: $e');
+      throw Exception('Failed to fetch supplier list');
     }
   }
   Future<Map<String, dynamic>?> makeMappedPurchaseReceipt(String purchaseOrderName) async {
@@ -4890,65 +4735,78 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
     }
   }
 
-  // Future<dynamic> createPurchaseReceipt(
-  //     BuildContext context,
-  //     Map<String, dynamic> receiptData,
-  //     ) async {
   Future<dynamic> createPurchaseReceipt(
       BuildContext context,
       Map<String, dynamic> receiptData, {
-        bool submit = true, // default true to avoid breaking
+        bool submit = true,
       }) async {
     try {
-      // 1️⃣ Check PO name
       final poName = receiptData["purchase_order"];
       if (poName == null) {
         return "Purchase Order not found in data";
       }
 
-      // 2️⃣ Step: Get mapped PR data from ERPNext
       final mappedDoc = await makeMappedPurchaseReceipt(poName);
 
-// get user items
       final mappedItems = mappedDoc?["items"] as List;
-      final uiItems = receiptData["items"] as List;
+      final uiItems = receiptData["items"] as List; // ✅ no qty-comparison filtering here
       final uiItemCodes = uiItems.map((i) => i["item_code"]).toSet();
 
-      // Filter mapped items to only items that still exist in UI
       mappedDoc?["items"] = mappedItems.where((m) {
         final code = m["item_code"];
         return uiItemCodes.contains(code);
       }).toList();
 
-      // 3️⃣ Re-fetch mapped items safely
       final filteredItems = mappedDoc?["items"] as List;
 
-// 4️⃣ Validate: cannot submit empty
       if (filteredItems.isEmpty) {
         return "Cannot submit Purchase Receipt without items";
       }
-// // 🟢 Create batches before PR
+
+      // 🟢 Create batches before PR
       for (var ui in uiItems) {
         final itemCode = ui["item_code"];
         final batchId = ui["batch_no"];
 
         if (batchId != null && batchId.toString().trim().isNotEmpty) {
-
-          // 1️⃣ Check if batch already exists
           final exists = await batchExists(batchId);
-
-          // 2️⃣ If exists → do NOT create, just continue
           if (exists == true) {
             debugPrint("♻️ Batch $batchId already exists. Skipping creation.");
             continue;
           }
-
-          // 3️⃣ If not exists → create
           final ok = await createBatch(context, itemCode, batchId);
           if (!ok) return "Failed creating batch for $itemCode";
         }
       }
 
+      // // 2.1 merge values
+      // for (int i = 0; i < uiItems.length; i++) {
+      //   final mapped = mappedDoc?["items"][i];
+      //   final ui = uiItems[i];
+      //
+      //   final acceptedQty = ui["qty"] ?? 0.0;
+      //   final rejectedQty = ui["rejected_qty"] ?? 0.0;
+      //
+      //   mapped["qty"] = acceptedQty;
+      //   mapped["rejected_qty"] = rejectedQty;
+      //   mapped["received_qty"] = acceptedQty + rejectedQty;
+      //
+      //   mapped["wastage_quantity"] = ui["wastage_quantity"];
+      //   mapped["excess_quantity"] = ui["excess_quantity"];
+      //
+      //   if (ui["batch_no"] != null && ui["batch_no"].toString().isNotEmpty) {
+      //     mapped["batch_no"] = ui["batch_no"];
+      //   }
+      //   if (ui["serial_no"] != null && ui["serial_no"].toString().isNotEmpty) { // ✅ new
+      //     mapped["serial_no"] = ui["serial_no"];
+      //   }
+      //   if (ui["rejected_serial_no"] != null && ui["rejected_serial_no"].toString().isNotEmpty) { // ✅ new
+      //     mapped["rejected_serial_no"] = ui["rejected_serial_no"];
+      //   }
+      //   if ((ui["rejected_qty"] ?? 0) > 0) {
+      //     mapped["rejected_warehouse"] = ui["rejected_warehouse"];
+      //   }
+      // }
 // 2.1 merge values
       for (int i = 0; i < uiItems.length; i++) {
         final mapped = mappedDoc?["items"][i];
@@ -4957,40 +4815,54 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
         final acceptedQty = ui["qty"] ?? 0.0;
         final rejectedQty = ui["rejected_qty"] ?? 0.0;
 
-        mapped["qty"] = acceptedQty; // accepted qty only
+        mapped["qty"] = acceptedQty;
         mapped["rejected_qty"] = rejectedQty;
-        mapped["received_qty"] = acceptedQty + rejectedQty; // 🔥 FIX
+        mapped["received_qty"] = acceptedQty + rejectedQty;
 
         mapped["wastage_quantity"] = ui["wastage_quantity"];
         mapped["excess_quantity"] = ui["excess_quantity"];
 
+        mapped["warehouse"] = receiptData["set_warehouse"]; // ✅ sync item warehouse with document-level set_warehouse
+
         if (ui["batch_no"] != null && ui["batch_no"].toString().isNotEmpty) {
           mapped["batch_no"] = ui["batch_no"];
+        }
+        if (ui["serial_no"] != null && ui["serial_no"].toString().isNotEmpty) {
+          mapped["serial_no"] = ui["serial_no"];
+        }
+        if (ui["rejected_serial_no"] != null && ui["rejected_serial_no"].toString().isNotEmpty) {
+          mapped["rejected_serial_no"] = ui["rejected_serial_no"];
         }
 
         if ((ui["rejected_qty"] ?? 0) > 0) {
           mapped["rejected_warehouse"] = ui["rejected_warehouse"];
         }
       }
+// ✅ Validate using uiItems (which carries has_batch_no/has_serial_no), not mappedDoc
+      for (final ui in uiItems) {
+        final itemCode = ui["item_code"];
 
-      for (final m in mappedDoc?["items"]) {
-        if (m["has_batch_no"] == 1) {
-          if (m["batch_no"] == null || m["batch_no"].toString().trim().isEmpty) {
-            return "Batch is required for item ${m["item_code"]}";
+        if (ui["has_batch_no"] == 1) {
+          if (ui["batch_no"] == null || ui["batch_no"].toString().trim().isEmpty) {
+            return "Batch is required for item $itemCode";
+          }
+        }
+
+        if (ui["has_serial_no"] == 1) {
+          if (ui["serial_no"] == null || ui["serial_no"].toString().trim().isEmpty) {
+            return "Serial No is required for item $itemCode";
           }
         }
       }
 
-      // 3️⃣ Add custom fields to mapped doc if needed
       final branch = await getUserBranch(context);
       mappedDoc?["branch"] = branch;
-      // mappedDoc?["docstatus"] = 1;
       mappedDoc?["docstatus"] = submit ? 1 : 0;
+      mappedDoc?["rejected_warehouse"] = receiptData["rejected_warehouse"]; // ✅ add this
+      mappedDoc?["set_warehouse"] = receiptData["set_warehouse"] ?? receiptData["warehouse"];
 
-      // 4️⃣ Debug outgoing payload
       debugPrint("📤 Final Payload: ${jsonEncode(mappedDoc)}");
 
-      // 5️⃣ POST request
       final url = "/resource/Purchase Receipt";
       final cookies = await _sharedPrefService.getCookies();
 
@@ -5006,7 +4878,8 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
       debugPrint("📬 Purchase Receipt Response: ${response.statusCode} - ${response.data}");
 
       if (response.statusCode == 200 || response.statusCode == 201) {
-        return true;
+        final createdName = response.data?["data"]?["name"]; // ✅ extract created doc name
+        return {"success": true, "name": createdName}; // ✅ return name alongside success
       }
 
       final errorMessage = _extractErrorMessage(response.data.toString());
@@ -5022,7 +4895,189 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
       return "Unexpected error occurred";
     }
   }
+  /// Update an existing Purchase Receipt (draft) using PUT
+  Future<dynamic> updatePurchaseReceipt(
+      BuildContext context,
+      String receiptName,
+      Map<String, dynamic> receiptData, {
+        bool submit = true,
+      }) async {
+    try {
+      final cookies = await _sharedPrefService.getCookies();
 
+      // 1️⃣ Fetch the EXISTING draft document as-is (preserves item "name" child-row IDs)
+      final existingUrl = "/resource/Purchase Receipt/$receiptName";
+      final existingResponse = await _dio.get(
+        existingUrl,
+        options: Options(headers: {
+          "Content-Type": "application/json",
+          "Cookie": cookies,
+        }),
+      );
+
+      if (existingResponse.statusCode != 200 || existingResponse.data?["data"] == null) {
+        return "Failed to fetch existing draft for update";
+      }
+
+      final existingDoc = Map<String, dynamic>.from(existingResponse.data["data"]);
+      final existingItems = List<Map<String, dynamic>>.from(existingDoc["items"] ?? []);
+
+      final uiItems = receiptData["items"] as List;
+
+      // 2️⃣ Create batches before update (unchanged logic)
+      for (var ui in uiItems) {
+        final itemCode = ui["item_code"];
+        final batchId = ui["batch_no"];
+
+        if (batchId != null && batchId.toString().trim().isNotEmpty) {
+          final exists = await batchExists(batchId);
+          if (exists == true) {
+            debugPrint("♻️ Batch $batchId already exists. Skipping creation.");
+            continue;
+          }
+          final ok = await createBatch(context, itemCode, batchId);
+          if (!ok) return "Failed creating batch for $itemCode";
+        }
+      }
+
+      // 3️⃣ Merge UI values into the EXISTING item rows (preserving their "name" IDs)
+      final uiItemCodes = uiItems.map((i) => i["item_code"]).toSet();
+
+      // final mergedItems = existingItems.where((existing) {
+      //   return uiItemCodes.contains(existing["item_code"]);
+      // }).map((existing) {
+      //   final ui = uiItems.firstWhere(
+      //         (u) => u["item_code"] == existing["item_code"],
+      //     orElse: () => <String, dynamic>{}, // ✅ return empty map instead of null
+      //   );
+      //
+      //   if (ui.isEmpty) return existing; // ✅ check emptiness instead of null
+      //
+      //   final acceptedQty = ui["qty"] ?? 0.0;
+      //   final rejectedQty = ui["rejected_qty"] ?? 0.0;
+      //
+      //   return {
+      //     ...existing,
+      //     "qty": acceptedQty,
+      //     "rejected_qty": rejectedQty,
+      //     "received_qty": acceptedQty + rejectedQty,
+      //     "wastage_quantity": ui["wastage_quantity"],
+      //     "excess_quantity": ui["excess_quantity"],
+      //     if (ui["batch_no"] != null && ui["batch_no"].toString().isNotEmpty)
+      //       "batch_no": ui["batch_no"],
+      //     if (ui["serial_no"] != null && ui["serial_no"].toString().isNotEmpty)
+      //       "serial_no": ui["serial_no"],
+      //     if (ui["rejected_serial_no"] != null && ui["rejected_serial_no"].toString().isNotEmpty)
+      //       "rejected_serial_no": ui["rejected_serial_no"],
+      //     if ((ui["rejected_qty"] ?? 0) > 0)
+      //       "rejected_warehouse": ui["rejected_warehouse"],
+      //     if (ui["item_pack_details"] != null)
+      //       "item_pack_details": ui["item_pack_details"],
+      //   };
+      // }).toList();
+      final mergedItems = existingItems.where((existing) {
+        return uiItemCodes.contains(existing["item_code"]);
+      }).map((existing) {
+        final ui = uiItems.firstWhere(
+              (u) => u["item_code"] == existing["item_code"],
+          orElse: () => <String, dynamic>{},
+        );
+        if (ui.isEmpty) return existing;
+
+        final acceptedQty = ui["qty"] ?? 0.0;
+        final rejectedQty = ui["rejected_qty"] ?? 0.0;
+
+        return {
+          ...existing,
+          "qty": acceptedQty,
+          "rejected_qty": rejectedQty,
+          "received_qty": acceptedQty + rejectedQty,
+          "wastage_quantity": ui["wastage_quantity"],
+          "excess_quantity": ui["excess_quantity"],
+          "warehouse": receiptData["set_warehouse"], // ✅ sync item warehouse with document-level set_warehouse
+          if (ui["batch_no"] != null && ui["batch_no"].toString().isNotEmpty)
+            "batch_no": ui["batch_no"],
+          if (ui["serial_no"] != null && ui["serial_no"].toString().isNotEmpty)
+            "serial_no": ui["serial_no"],
+          if (ui["rejected_serial_no"] != null && ui["rejected_serial_no"].toString().isNotEmpty)
+            "rejected_serial_no": ui["rejected_serial_no"],
+          if ((ui["rejected_qty"] ?? 0) > 0)
+            "rejected_warehouse": ui["rejected_warehouse"],
+          if (ui["item_pack_details"] != null)
+            "item_pack_details": ui["item_pack_details"],
+        };
+      }).toList();
+
+      if (mergedItems.isEmpty) {
+        return "Cannot submit Purchase Receipt without items";
+      }
+
+// ✅ Validate using uiItems (which carries has_batch_no/has_serial_no), not mappedDoc
+      for (final ui in uiItems) {
+        final itemCode = ui["item_code"];
+
+        if (ui["has_batch_no"] == 1) {
+          if (ui["batch_no"] == null || ui["batch_no"].toString().trim().isEmpty) {
+            return "Batch is required for item $itemCode";
+          }
+        }
+
+        if (ui["has_serial_no"] == 1) {
+          if (ui["serial_no"] == null || ui["serial_no"].toString().trim().isEmpty) {
+            return "Serial No is required for item $itemCode";
+          }
+        }
+      }
+
+      // 4️⃣ Build the update payload — only the fields we actually want to change
+      final branch = await getUserBranch(context);
+      final updatePayload = {
+        "supplier": receiptData["supplier"],
+        "set_warehouse": receiptData["set_warehouse"] ?? receiptData["warehouse"],
+        "rejected_warehouse": receiptData["rejected_warehouse"],
+        "set_posting_time": receiptData["set_posting_time"],
+        "posting_date": receiptData["posting_date"],
+        "branch": branch,
+        "docstatus": submit ? 1 : 0,
+        "items": mergedItems, // ✅ preserves existing row "name" IDs where possible
+      };
+
+      debugPrint("📤 Update Payload for $receiptName: ${jsonEncode(updatePayload)}");
+
+      // 5️⃣ PUT request to update the existing document
+      final url = "/resource/Purchase Receipt/$receiptName";
+
+      final response = await _dio.put(
+        url,
+        data: jsonEncode(updatePayload),
+        options: Options(
+          headers: {
+            "Content-Type": "application/json",
+            "Cookie": cookies,
+          },
+          validateStatus: (status) => status != null && status < 500,
+        ),
+      );
+
+      debugPrint("📬 Update Purchase Receipt Response: ${response.statusCode} - ${response.data}");
+
+      if (response.statusCode == 200) {
+        return true;
+      }
+
+      final errorMessage = _extractErrorMessage(response.data.toString());
+      return errorMessage;
+    } catch (e) {
+      debugPrint("❗ Error updating Purchase Receipt: $e");
+
+      if (e is DioException) {
+        final message = _extractErrorMessage(e.response?.data.toString() ?? "");
+        return message;
+      }
+
+      return "Unexpected error occurred";
+    }
+  }
   String _extractErrorMessage(String data) {
     try {
       final start = data.toLowerCase().indexOf("message");
@@ -5033,9 +5088,88 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
       return data;
     }
   }
+  /// Fetch list of Purchase Receipts (with details) linked to a given Purchase Order
+  Future<List<Map<String, dynamic>>?> fetchLinkedPurchaseReceipts(String purchaseOrderName) async {
+    try {
+      final filters = jsonEncode([
+        ["Purchase Receipt Item", "purchase_order", "=", purchaseOrderName]
+      ]);
+      final filterString = Uri.encodeComponent(filters);
 
+      final url = '/method/frappe.desk.reportview.get'
+          '?doctype=Purchase Receipt'
+          '&filters=$filterString'
+          '&order_by=`tabPurchase Receipt`.`creation` desc'
+          '&group_by=`tabPurchase Receipt`.`name`';
 
+      final cookies = await _sharedPrefService.getCookies();
+      final response = await _dio.get(
+        url,
+        options: Options(headers: {'Content-Type': 'application/json', 'Cookie': cookies}),
+      );
 
+      if (response.statusCode != 200) return null;
+
+      final message = response.data['message'];
+
+      List<String> names = [];
+      if (message is List) {
+        return []; // no linked purchase receipts
+      }
+      if (message is Map) {
+        final values = message['values'] as List?;
+        if (values == null) return [];
+        names = values.map<String>((row) => row[0].toString()).toList();
+      }
+
+      if (names.isEmpty) return [];
+
+      // ✅ Fetch details for all receipts in parallel
+      final detailFutures = names.map((name) => fetchPurchaseReceiptDetails(name)).toList();
+      final results = await Future.wait(detailFutures);
+
+      // Filter out any that failed to fetch, keep original order
+      return results.whereType<Map<String, dynamic>>().toList();
+    } catch (e) {
+      debugPrint('Exception fetching linked purchase receipts: $e');
+      return null;
+    }
+  }
+  /// Fetch full Purchase Receipt details (including items) for viewing/editing
+  Future<Map<String, dynamic>?> fetchPurchaseReceiptFullDetails(String receiptName) async {
+    try {
+      final url = '/resource/Purchase Receipt/$receiptName';
+
+      final cookies = await _sharedPrefService.getCookies();
+      final response = await _dio.get(
+        url,
+        options: Options(headers: {'Content-Type': 'application/json', 'Cookie': cookies}),
+      );
+
+      return response.statusCode == 200 ? response.data['data'] : null;
+    } catch (e) {
+      debugPrint('Exception fetching full purchase receipt details for $receiptName: $e');
+      return null;
+    }
+  }
+  /// Fetch details of a single Purchase Receipt by name
+  Future<Map<String, dynamic>?> fetchPurchaseReceiptDetails(String receiptName) async {
+    try {
+      final url = '/resource/Purchase Receipt/$receiptName'
+          '?fields=["name","status","posting_date","grand_total","supplier"]';
+
+      final cookies = await _sharedPrefService.getCookies();
+      final response = await _dio.get(
+        url,
+        options: Options(headers: {'Content-Type': 'application/json', 'Cookie': cookies}),
+      );
+
+      return response.statusCode == 200 ? response.data['data'] : null;
+    } catch (e) {
+      debugPrint('Exception fetching purchase receipt details for $receiptName: $e');
+      return null;
+    }
+  }
   Future<Map<String, dynamic>?> fetchPurchaseOrderDetails(String purchaseOrderName) async {
   try {
     // ✅ Debug the API URL to verify correctness
@@ -5080,7 +5214,7 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
   Future<List<String>> fetchWarehouse(String query) async {
     final url =
         // '/resource/Warehouse?filters=[["Warehouse","name","like","%$query%"]]&fields=["name"]';
-        '/resource/Warehouse?filters=[["Warehouse","name","like","%$query%"],["Warehouse","is_rejected_warehouse","=","0"]]&fields=["name"]';
+        '/resource/Warehouse?filters=[["Warehouse","name","like","%$query%"],["Warehouse","is_rejected_warehouse","=","0"],["disabled","=","0"]]&fields=["name"]';
 
 
     try {
@@ -5773,7 +5907,7 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
       throw Exception("Failed to fetch item details");
     }
   }
-  //
+
   // Future<void> createSalesInvoice({
   //   required BuildContext context,
   //   required String customerName,
@@ -5781,19 +5915,19 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
   //   required String postingDate,
   //   required List<Map<String, dynamic>> item,
   //   required Map<String, dynamic> customerDetails,
+  //   String applyDiscountOn = 'Net Total',       // 👇 new
+  //   double additionalDiscountPercentage = 0.0,    // 👇 new
+  //   double discountAmount = 0.0,                  // 👇 new
   // }) async {
   //   const url = '/resource/Sales Invoice';
   //
   //   try {
   //     final cookies = await _sharedPrefService.getCookies();
-  //
-  //     // 🔹 Fetch user data (may be null or partial)
   //     final userData = await fetchUserBranch(context);
   //
   //     final String? branch = userData?["branch"];
   //     final String? defaultWarehouse = userData?["default_warehouse"];
   //
-  //     // 🔹 Set warehouse only if available
   //     final updatedItems = item.map((itm) {
   //       final updated = Map<String, dynamic>.from(itm);
   //       if (defaultWarehouse != null && defaultWarehouse.isNotEmpty) {
@@ -5802,7 +5936,6 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
   //       return updated;
   //     }).toList();
   //
-  //     // 🔹 Build invoice payload
   //     final Map<String, dynamic> invoiceData = {
   //       "customer": customerName,
   //       ...customerDetails,
@@ -5810,14 +5943,18 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
   //       "posting_date": postingDate,
   //       "set_posting_time": 1,
   //       "items": updatedItems,
+  //       // 👇 Discount fields — only include non-zero values to keep payload clean
+  //       "apply_discount_on": applyDiscountOn,
+  //       if (additionalDiscountPercentage > 0)
+  //         "additional_discount_percentage": additionalDiscountPercentage,
+  //       if (discountAmount > 0)
+  //         "discount_amount": discountAmount,
   //     };
   //
-  //     // 🔹 Add branch ONLY if present
   //     if (branch != null && branch.isNotEmpty) {
   //       invoiceData["branch"] = branch;
   //     }
   //
-  //     // 🔹 Add warehouse ONLY if present
   //     if (defaultWarehouse != null && defaultWarehouse.isNotEmpty) {
   //       invoiceData["set_warehouse"] = defaultWarehouse;
   //     }
@@ -5856,121 +5993,7 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
   //     rethrow;
   //   }
   // }
-  Future<void> createSalesInvoice({
-    required BuildContext context,
-    required String customerName,
-    required String dueDate,
-    required String postingDate,
-    required List<Map<String, dynamic>> item,
-    required Map<String, dynamic> customerDetails,
-    String applyDiscountOn = 'Net Total',       // 👇 new
-    double additionalDiscountPercentage = 0.0,    // 👇 new
-    double discountAmount = 0.0,                  // 👇 new
-  }) async {
-    const url = '/resource/Sales Invoice';
 
-    try {
-      final cookies = await _sharedPrefService.getCookies();
-      final userData = await fetchUserBranch(context);
-
-      final String? branch = userData?["branch"];
-      final String? defaultWarehouse = userData?["default_warehouse"];
-
-      final updatedItems = item.map((itm) {
-        final updated = Map<String, dynamic>.from(itm);
-        if (defaultWarehouse != null && defaultWarehouse.isNotEmpty) {
-          updated["warehouse"] = defaultWarehouse;
-        }
-        return updated;
-      }).toList();
-
-      final Map<String, dynamic> invoiceData = {
-        "customer": customerName,
-        ...customerDetails,
-        "due_date": dueDate,
-        "posting_date": postingDate,
-        "set_posting_time": 1,
-        "items": updatedItems,
-        // 👇 Discount fields — only include non-zero values to keep payload clean
-        "apply_discount_on": applyDiscountOn,
-        if (additionalDiscountPercentage > 0)
-          "additional_discount_percentage": additionalDiscountPercentage,
-        if (discountAmount > 0)
-          "discount_amount": discountAmount,
-      };
-
-      if (branch != null && branch.isNotEmpty) {
-        invoiceData["branch"] = branch;
-      }
-
-      if (defaultWarehouse != null && defaultWarehouse.isNotEmpty) {
-        invoiceData["set_warehouse"] = defaultWarehouse;
-      }
-
-      final response = await _dio.post(
-        url,
-        data: {"data": invoiceData},
-        options: Options(
-          headers: {
-            'Content-Type': 'application/json',
-            'Cookie': cookies,
-          },
-        ),
-      );
-
-      if (response.statusCode != 200) {
-        debugPrint('❌ Failed to create Sales Invoice');
-        debugPrint('Status: ${response.statusCode}');
-        debugPrint('Response: ${response.data}');
-        throw Exception('Failed to create Sales Invoice');
-      }
-
-      debugPrint('✅ Sales Invoice created successfully');
-      debugPrint('Response: ${response.data}');
-    } on DioError catch (dioError) {
-      debugPrint('❌ DioError while creating Sales Invoice');
-      debugPrint('Message: ${dioError.message}');
-      if (dioError.response != null) {
-        debugPrint('Status: ${dioError.response?.statusCode}');
-        debugPrint('Response: ${dioError.response?.data}');
-      }
-      rethrow;
-    } catch (e, stackTrace) {
-      debugPrint('❌ Exception while creating Sales Invoice: $e');
-      debugPrint('StackTrace: $stackTrace');
-      rethrow;
-    }
-  }
-  // Future<bool> fetchDiscountSettings(BuildContext context) async {
-  //   try {
-  //     final cookies = await _sharedPrefService.getCookies();
-  //
-  //     final response = await _dio.get(
-  //       '/method/frappe.client.get_single_value',
-  //       queryParameters: {
-  //         'doctype': 'Accounts Settings',
-  //         'field': 'enable_discounts_and_margin',
-  //       },
-  //       options: Options(
-  //         headers: {
-  //           'Content-Type': 'application/json',
-  //           'Cookie': cookies,
-  //         },
-  //       ),
-  //     );
-  //
-  //     if (response.statusCode == 200) {
-  //       final message = response.data['message'];
-  //       // message can come back as int (1/0) or string ("1"/"0")
-  //       return message == 1 || message == '1';
-  //     }
-  //
-  //     return false;
-  //   } catch (e) {
-  //     debugPrint('❌ Error fetching discount settings: $e');
-  //     return false;
-  //   }
-  // }
   Future<bool> fetchDiscountSettings(BuildContext context) async {
     try {
       final cookies = await _sharedPrefService.getCookies();
@@ -7072,65 +7095,7 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
     return null;
   }
   //Item list
-  // Future<ItemListResponse?> itemSearchListProducts(
-  //     String itemName, BuildContext context) async {
-  //   try {
-  //     final cookies = await _sharedPrefService.getCookies();
-  //
-  //     final filters = Uri.encodeComponent(jsonEncode([
-  //       ["Item", "disabled", "=", 0],
-  //     ]));
-  //
-  //     final orFilters = Uri.encodeComponent(jsonEncode([
-  //       ["Item", "item_name", "like", "%$itemName%"],
-  //       ["Item", "item_code", "like", "%$itemName%"],
-  //       ["Item", "normalized_item_code", "like", "%$itemName%"],
-  //     ]));
-  //
-  //     final fields = Uri.encodeComponent(jsonEncode([
-  //       "item_code", "item_name", "valuation_rate", "image",
-  //       "brand", "item_group", "product_brochure"
-  //     ]));
-  //
-  //     final url =
-  //         '/method/frappe.desk.reportview.get?doctype=Item&filters=$filters&or_filters=$orFilters&fields=$fields';
-  //
-  //     final response = await _dio.get(
-  //       url,
-  //       options: Options(
-  //         headers: {'Content-Type': 'application/json', 'Cookie': cookies},
-  //         validateStatus: (status) => status! < 500,
-  //       ),
-  //     );
-  //
-  //     if (response.statusCode == 200) {
-  //       final message = response.data['message'];
-  //       final List<String> keys = List<String>.from(message['keys'] ?? []);
-  //       final List<dynamic> values = message['values'] ?? [];
-  //
-  //       // Empty values = no results, return empty list instead of throwing
-  //       if (values.isEmpty) {
-  //         return ItemListResponse(data: []);
-  //       }
-  //
-  //       final List<ItemData> dataList = values.map((row) {
-  //         final Map<String, dynamic> map = {};
-  //         for (int i = 0; i < keys.length; i++) {
-  //           map[keys[i]] = row[i];
-  //         }
-  //         return ItemData.fromJson(map);
-  //       }).toList();
-  //
-  //       return ItemListResponse(data: dataList);
-  //     } else {
-  //       apiErrorHandler.handleHttpError(context, response);
-  //       return null;
-  //     }
-  //   } catch (e) {
-  //     debugPrint('Exception: $e');
-  //     throw Exception('Failed to fetch item list');
-  //   }
-  // }
+
   Future<ItemListResponse?> itemSearchListProducts(
       String itemName, BuildContext context) async {
     try {
@@ -7216,194 +7181,323 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
     throw Exception('Failed to fetch item list: ${response.statusCode}');
   }
 
-  // Future<ItemListResponse?> itemSearchList(
-  //     String itemName, BuildContext context, bool isItemList) async {
-  //   try {
-  //     final cookies = await _sharedPrefService.getCookies();
-  //     final fields = Uri.encodeQueryComponent('["item_code","item_name","normalized_item_code"]');
-  //     // final fields = Uri.encodeQueryComponent('["item_code","item_name"]');
-  //
-  //     final orFilters = Uri.encodeComponent(jsonEncode([
-  //       ["Item", "item_code", "like", "%$itemName%"],
-  //       ["Item", "item_name", "like", "%$itemName%"],
-  //       ["Item", "normalized_item_code", "like", "%$itemName%"],
-  //     ]));
-  //     final filters = Uri.encodeComponent(jsonEncode([
-  //       ["Item", "is_stock_item", "=", "1"],
-  //     ]));
-  //
-  //     final url = '/resource/Item?fields=$fields&or_filters=$orFilters&filters=$filters';
-  //
-  //     final response = await _dio.get(
-  //       url,
-  //       options: Options(
-  //         headers: {'Content-Type': 'application/json', 'Cookie': cookies},
-  //         validateStatus: (status) => status! < 500,
-  //       ),
-  //     );
-  //
-  //     if (isItemList) Navigator.pop(context);
-  //
-  //     if (response.statusCode == 200) {
-  //       final rawData = response.data['data'];
-  //       final uniqueMap = {for (var item in rawData) item['item_code']: item};
-  //       final uniqueList = uniqueMap.values.toList();
-  //
-  //       // ✅ Fetch actual qty for all items in parallel
-  //       final qtyFutures = uniqueList.map((e) =>
-  //           fetchItemActualQty(e['item_code']));
-  //       final qtyResults = await Future.wait(qtyFutures);
-  //
-  //       // ✅ Merge qty into each item
-  //       final mergedList = uniqueList.asMap().entries.map((entry) {
-  //         final item = Map<String, dynamic>.from(entry.value);
-  //         final qtyMap = qtyResults[entry.key];
-  //         item['actual_qty'] = qtyMap[item['item_code']] ?? 0.0;
-  //         return item;
-  //       }).toList();
-  //
-  //       final dataList = mergedList.map((e) => ItemData.fromJson(e)).toList();
-  //       return ItemListResponse(data: dataList);
-  //     } else {
-  //       apiErrorHandler.handleHttpError(context, response);
-  //       return null;
-  //     }
-  //   } catch (e) {
-  //     debugPrint('Exception: $e');
-  //     throw Exception('Failed to fetch item list');
-  //   }
-  // }
-  Future<ItemListResponse?> itemSearchList(
-      String itemName, BuildContext context, bool isItemList) async {
+  Future<Map<String, double>> fetchItemStockDetails(String itemCode) async {
     try {
       final cookies = await _sharedPrefService.getCookies();
 
+      final options = Options(
+        headers: {'Content-Type': 'application/json', 'Cookie': cookies},
+        validateStatus: (status) => status! < 500,
+      );
+
+      final stockBalanceUrl =
+          '/method/tqerp_mobibiz_serv.api.stock_balance?item_code=$itemCode';
+      final dashboardUrl =
+          '/method/erpnext.stock.dashboard.item_dashboard.get_data?item_code=$itemCode';
+      const transitUrl =
+          '/method/tqerp_mobibiz_serv.api.get_in_transit_item_details';
+
+      final responses = await Future.wait([
+        _dio.get(stockBalanceUrl, options: options),
+        _dio.get(dashboardUrl, options: options),
+        _dio.get(transitUrl, options: options),
+      ]);
+
+      double actualQty = 0;
+      double reservedQty = 0;
+      double transitQty = 0;
+
+      // Actual qty
+      if (responses[0].statusCode == 200) {
+        actualQty =
+            (responses[0].data['message']?['qty'] ?? 0).toDouble();
+      }
+
+      // Reserved qty
+      if (responses[1].statusCode == 200) {
+        final List dashboard = responses[1].data['message'] ?? [];
+        for (final entry in dashboard) {
+          if (entry['item_code'] == itemCode) {
+            reservedQty += (entry['reserved_qty'] ?? 0).toDouble();
+          }
+        }
+      }
+
+      // Transit qty
+      if (responses[2].statusCode == 200) {
+        final data = responses[2].data['message'];
+        if (data != null && data['status'] == 'success') {
+          final List items = data['data'] ?? [];
+          for (final entry in items) {
+            if (entry['item'] == itemCode) {
+              transitQty += (entry['qty'] ?? 0).toDouble();
+            }
+          }
+        }
+      }
+
+      // Available = actual - reserved
+      final availableQty = (actualQty - reservedQty).clamp(0.0, double.infinity);
+
+      return {
+        'actual_qty': actualQty,
+        'available_qty': availableQty,
+        'transit_qty': transitQty,
+      };
+    } catch (e) {
+      debugPrint('Error fetching stock details for $itemCode: $e');
+      return {
+        'actual_qty': 0,
+        'available_qty': 0,
+        'transit_qty': 0,
+      };
+    }
+  }
+  Future<ItemListResponse?> itemSearchList(
+      String itemName, BuildContext context, bool isItemList,
+      {bool fetchQty = true}) async { // ✅ new named param
+    try {
+      final cookies = await _sharedPrefService.getCookies();
       if (isItemList) Navigator.pop(context);
 
-      return await _fetchItemList(itemName, cookies, includeNormalized: true)
-          .catchError((e) {
-        debugPrint('⚠️ First attempt failed: $e');
-        final msg = e.toString();
-        if (msg.contains('normalized_item_code') || msg.contains('DataError')) {
-          debugPrint('🔄 Retrying without normalized_item_code...');
-          return _fetchItemList(itemName, cookies, includeNormalized: false);
-        }
-        throw e;
-      });
+      final orFilterList = [
+        ["Item", "item_code", "like", "%$itemName%"],
+        ["Item", "item_name", "like", "%$itemName%"],
+        ["Item", "normalized_item_code", "like", "%$itemName%"],
+      ];
+
+      final filterList = [
+        ["Item", "is_stock_item", "=", "1"],
+        ["Item", "disabled", "=", "0"],
+      ];
+
+      final fieldList = ["item_code", "item_name", "normalized_item_code"];
+
+      final response = await _dio.get(
+        '/resource/Item',
+        queryParameters: {
+          "fields": jsonEncode(fieldList),
+          "or_filters": jsonEncode(orFilterList),
+          "filters": jsonEncode(filterList),
+        },
+        options: Options(
+          headers: {'Content-Type': 'application/json', 'Cookie': cookies},
+          validateStatus: (status) => status! < 500,
+        ),
+      );
+
+      final responseData = response.data;
+      if (responseData is Map && responseData.containsKey('exception')) {
+        final exc = responseData['exception'] as String;
+        debugPrint('❌ Exception in response body: $exc');
+        throw Exception(exc.replaceAll(RegExp(r'<[^>]*>'), ''));
+      }
+
+      if (response.statusCode == 200) {
+        return await _parseItemResponse(response.data, fetchQty: fetchQty); // ✅
+      }
+
+      debugPrint('❌ Unhandled status: ${response.statusCode}');
+      throw Exception('Failed to fetch item list: ${response.statusCode}');
+    } on DioException catch (e) {
+      debugPrint('DioException: ${e.type} - ${e.message}');
+      rethrow;
     } catch (e) {
       debugPrint('Exception: $e');
       throw Exception('Failed to fetch item list');
     }
   }
+  Future<List<Map<String, dynamic>>> fetchAllItems({
+    required void Function(int fetched) onProgress,
+  }) async {
+    final cookies = await _sharedPrefService.getCookies();
+    final List<Map<String, dynamic>> allItems = [];
+    const int pageSize = 500;
+    int start = 0;
 
-  Future<ItemListResponse?> _fetchItemList(
-      String itemName, String cookies, {required bool includeNormalized}) async {
-
-    final fieldList = ["item_code", "item_name", if (includeNormalized) "normalized_item_code"];
-    final orFilterList = [
-      ["Item", "item_code", "like", "%$itemName%"],
-      ["Item", "item_name", "like", "%$itemName%"],
-      if (includeNormalized)
-        ["Item", "normalized_item_code", "like", "%$itemName%"],
+    final filterList = [
+      ["Item", "is_stock_item", "=", "1"],
+      ["Item", "disabled", "=", "0"],
     ];
-    final filterList = [["Item", "is_stock_item", "=", "1"]];
+    final fieldList = ["item_code", "item_name", "normalized_item_code"];
 
-    debugPrint('🔍 _fetchItemList called — includeNormalized: $includeNormalized');
+    while (true) {
+      final response = await _dio.get(
+        '/resource/Item',
+        queryParameters: {
+          "fields": jsonEncode(fieldList),
+          "filters": jsonEncode(filterList),
+          "limit_start": start,
+          "limit_page_length": pageSize,
+        },
+        options: Options(
+          headers: {'Content-Type': 'application/json', 'Cookie': cookies},
+          validateStatus: (status) => status! < 500,
+        ),
+      );
 
-    final response = await _dio.get(
-      '/resource/Item',
-      queryParameters: {
-        "fields": jsonEncode(fieldList),
-        "or_filters": jsonEncode(orFilterList),
-        "filters": jsonEncode(filterList),
-      },
-      options: Options(
-        headers: {'Content-Type': 'application/json', 'Cookie': cookies},
-        validateStatus: (status) => status! < 500,
-      ),
-    );
-
-    debugPrint('📡 _fetchItemList status: ${response.statusCode}');
-
-    // ✅ Check body for DataError FIRST — regardless of status code
-    final responseData = response.data;
-    if (responseData is Map && responseData.containsKey('exception')) {
-      final exc = responseData['exception'] as String;
-      debugPrint('❌ Exception in response body: $exc');
-      if (exc.contains('normalized_item_code') || exc.contains('DataError')) {
-        // ✅ Throw a recognizable message so the catchError retry triggers
-        throw Exception('DataError: normalized_item_code');
+      final responseData = response.data;
+      if (responseData is Map && responseData.containsKey('exception')) {
+        final exc = responseData['exception'] as String;
+        throw Exception(exc.replaceAll(RegExp(r'<[^>]*>'), ''));
       }
-      throw Exception(exc.replaceAll(RegExp(r'<[^>]*>'), ''));
+
+      if (response.statusCode != 200) {
+        throw Exception('Failed to fetch items: ${response.statusCode}');
+      }
+
+      final List<dynamic> data = responseData['data'] ?? [];
+      if (data.isEmpty) break;
+
+      allItems.addAll(data.map((e) => {
+        'item_code': e['item_code'],
+        'item_name': e['item_name'],
+        'normalized_item_code': e['normalized_item_code'] ?? '',
+      }));
+
+      onProgress(allItems.length);
+
+      if (data.length < pageSize) break; // last page
+      start += pageSize;
     }
 
-    if (response.statusCode == 200) {
-      final rawData = responseData['data'];
-      debugPrint('📦 Raw data count: ${rawData?.length}');
+    return allItems;
+  }
+  Future<List<Map<String, dynamic>>> fetchAllCustomers({
+    required void Function(int fetched) onProgress,
+  }) async {
+    final cookies = await _sharedPrefService.getCookies();
 
-      final uniqueMap = {for (var item in rawData) item['item_code']: item};
-      final uniqueList = uniqueMap.values.toList();
+    final candidates = [
+      "name", "customer_name", "normalized_customer_name", "tax_id", "gstin",
+      "territory", "customer_primary_contact", "customer_primary_address",
+      "primary_address", "mobile_no", "email_id", "tax_category",
+      "customer_group", "_liked_by",
+    ];
+    final allowedFields = await _getAllowedCustomerFields(cookies, candidates);
+    final requiredFields = {"name", "customer_name"};
+    final safeFields = [
+      ...requiredFields,
+      ...allowedFields.where((f) => !requiredFields.contains(f)),
+    ].toList();
 
+    final options = Options(
+      headers: {'Content-Type': 'application/json', 'Cookie': cookies},
+      validateStatus: (status) => status != null && status < 500,
+    );
+
+    final List<Map<String, dynamic>> allCustomers = [];
+    const int pageSize = 500;
+    int start = 0;
+
+    while (true) {
+      final response = await _dio.get(
+        '/resource/Customer',
+        queryParameters: {
+          "fields": jsonEncode(safeFields),
+          "filters": jsonEncode([["Customer", "disabled", "=", "0"]]),
+          "limit_start": start,
+          "limit_page_length": pageSize,
+        },
+        options: options,
+      );
+
+      final responseData = response.data;
+      if (responseData is Map && responseData['exc_type'] != null) {
+        throw Exception('Failed to fetch customers: ${responseData['exc_type']}');
+      }
+      if (response.statusCode != 200) {
+        throw Exception('Failed to fetch customers: ${response.statusCode}');
+      }
+
+      final List<dynamic> data = responseData['data'] ?? [];
+      if (data.isEmpty) break;
+
+      for (final raw in data) {
+        final map = Map<String, dynamic>.from(raw as Map);
+        final name = map.remove('name');
+        final customerName = map.remove('customer_name');
+        final normalized = map.remove('normalized_customer_name');
+        // Everything else (gstin, territory, mobile_no, etc.) goes into extra_json
+        allCustomers.add({
+          'name': name,
+          'customer_name': customerName,
+          'normalized_customer_name': normalized ?? '',
+          'extra_json': jsonEncode(map),
+        });
+      }
+
+      onProgress(allCustomers.length);
+
+      if (data.length < pageSize) break;
+      start += pageSize;
+    }
+
+    return allCustomers;
+  }
+
+// // ✅ Shared response parser — deduplication + qty fetch
+//   Future<ItemListResponse?> _parseItemResponse(dynamic responseData) async {
+//     final rawData = responseData['data'];
+//     debugPrint('📦 Raw data count: ${rawData?.length}');
+//
+//     final uniqueMap = {for (var item in rawData) item['item_code']: item};
+//     final uniqueList = uniqueMap.values.toList();
+//
+//     final qtyFutures = uniqueList.map((e) => fetchItemActualQty(e['item_code']));
+//     final qtyResults = await Future.wait(qtyFutures);
+//
+//     final mergedList = uniqueList.asMap().entries.map((entry) {
+//       final item = Map<String, dynamic>.from(entry.value);
+//       final qtyMap = qtyResults[entry.key];
+//       item['actual_qty'] = qtyMap['${item['item_code']}__actual'] ?? 0.0;
+//       item['reserved_qty'] = qtyMap['${item['item_code']}__reserved'] ?? 0.0;
+//       return item;
+//     }).toList();
+//
+//     debugPrint('✅ Final merged list count: ${mergedList.length}');
+//     return ItemListResponse(
+//       data: mergedList.map((e) => ItemData.fromJson(e)).toList(),
+//     );
+//   }
+// ✅ fetchQty controls whether qty API calls are made
+  Future<ItemListResponse?> _parseItemResponse(
+      dynamic responseData, {bool fetchQty = true}) async {
+    final rawData = responseData['data'];
+    debugPrint('📦 Raw data count: ${rawData?.length}');
+
+    final uniqueMap = {for (var item in rawData) item['item_code']: item};
+    final uniqueList = uniqueMap.values.toList();
+
+    List<Map<String, dynamic>> mergedList;
+
+    if (fetchQty) {
+      // ✅ Fetch qty only if toggle is ON
       final qtyFutures = uniqueList.map((e) => fetchItemActualQty(e['item_code']));
       final qtyResults = await Future.wait(qtyFutures);
 
-      // final mergedList = uniqueList.asMap().entries.map((entry) {
-      //   final item = Map<String, dynamic>.from(entry.value);
-      //   final qtyMap = qtyResults[entry.key];
-      //   item['actual_qty'] = qtyMap[item['item_code']] ?? 0.0;
-      //   return item;
-      // }).toList();
-      final mergedList = uniqueList.asMap().entries.map((entry) {
+      mergedList = uniqueList.asMap().entries.map((entry) {
         final item = Map<String, dynamic>.from(entry.value);
         final qtyMap = qtyResults[entry.key];
-        item['actual_qty'] = qtyMap['${item['item_code']}__actual'] ?? 0.0;    // ✅ updated
-        item['reserved_qty'] = qtyMap['${item['item_code']}__reserved'] ?? 0.0; // ✅ add this
+        item['actual_qty'] = qtyMap['${item['item_code']}__actual'] ?? 0.0;
+        item['reserved_qty'] = qtyMap['${item['item_code']}__reserved'] ?? 0.0;
         return item;
       }).toList();
-
-      debugPrint('✅ Final merged list count: ${mergedList.length}');
-      return ItemListResponse(data: mergedList.map((e) => ItemData.fromJson(e)).toList());
+    } else {
+      // ✅ Skip qty fetch — set zeros
+      mergedList = uniqueList.map((entry) {
+        final item = Map<String, dynamic>.from(entry);
+        item['actual_qty'] = 0.0;
+        item['reserved_qty'] = 0.0;
+        return item;
+      }).toList();
     }
 
-    debugPrint('❌ Unhandled status: ${response.statusCode}');
-    throw Exception('Failed to fetch item list: ${response.statusCode}');
+    debugPrint('✅ Final merged list count: ${mergedList.length}');
+    return ItemListResponse(
+      data: mergedList.map((e) => ItemData.fromJson(e)).toList(),
+    );
   }
-
-  // Future<Map<String, double>> fetchItemActualQty(String itemCode) async {
-  //   try {
-  //     final cookies = await _sharedPrefService.getCookies();
-  //     final url = '/method/erpnext.stock.dashboard.item_dashboard.get_data'
-  //         '?item_code=$itemCode';
-  //
-  //     final response = await _dio.get(
-  //       url,
-  //       options: Options(
-  //         headers: {'Content-Type': 'application/json', 'Cookie': cookies},
-  //         validateStatus: (status) => status! < 500,
-  //       ),
-  //     );
-  //
-  //     if (response.statusCode == 200) {
-  //       final List message = response.data['message'] ?? [];
-  //       double totalActual = 0;
-  //       double totalReserved = 0;                              // ✅ add this
-  //       for (final entry in message) {
-  //         if (entry['item_code'] == itemCode) {
-  //           totalActual += (entry['actual_qty'] ?? 0).toDouble();
-  //           totalReserved += (entry['reserved_qty'] ?? 0).toDouble();  // ✅ add this
-  //         }
-  //       }
-  //       return {
-  //         '${itemCode}__actual': totalActual,        // ✅ changed
-  //         '${itemCode}__reserved': totalReserved,    // ✅ add this
-  //       };
-  //     }
-  //     return {'${itemCode}__actual': 0, '${itemCode}__reserved': 0};
-  //   } catch (e) {
-  //     debugPrint('Error fetching actual qty: $e');
-  //     return {'${itemCode}__actual': 0, '${itemCode}__reserved': 0};
-  //   }
-  // }
   Future<Map<String, double>> fetchItemActualQty(String itemCode) async {
     try {
       final cookies = await _sharedPrefService.getCookies();
@@ -7995,146 +8089,6 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
   //Sales person report
 // Site Visit
 
-// ── Add site visit row to EEM child table ─────────────────────────────
-//   Future<bool> addSiteVisitToEEM({
-//     required String eemName,
-//     required String customer,
-//     required String site,
-//     required double siteLat,
-//     required double siteLong,
-//     required String remarks,
-//     double? actualDistance,       // ← add this
-//     required String checkinTime,
-//
-//   }) async {
-//     final cookies = await _sharedPrefService.getCookies();
-//
-//     try {
-//       // First fetch existing site tracking rows
-//       final detailResponse = await _dio.get(
-//         "/resource/Executive Expense Manager/$eemName",
-//         options: Options(
-//           headers: {
-//             'Content-Type': 'application/json',
-//             'Cookie': cookies,
-//           },
-//         ),
-//       );
-//
-//       if (detailResponse.statusCode != 200) return false;
-//
-//       final existing = detailResponse.data["data"];
-//       final List existingRows = existing["employee_site_tracking"] ?? [];
-//       // final checkinTime = DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now());
-//
-//       // Append new row
-//       final updatedRows = [
-//         ...existingRows,
-//         {
-//           "customer": customer,
-//           "site": site,             // ← add this
-//           "site_lat": siteLat,
-//           "site_long": siteLong,
-//           "remarks": remarks,
-//           "distance_travelled": 0,
-//           "actual_distance": actualDistance ?? 0,
-//           "checkin_time": checkinTime,  // ← added
-//
-//         }
-//       ];
-//
-//       final response = await _dio.put(
-//         "/resource/Executive Expense Manager/$eemName",
-//         data: {
-//           "data": {
-//             "employee_site_tracking": updatedRows,
-//           }
-//         },
-//         options: Options(
-//           headers: {
-//             'Content-Type': 'application/json',
-//             'Cookie': cookies,
-//           },
-//         ),
-//       );
-//
-//       return response.statusCode == 200;
-//     } catch (e) {
-//       debugPrint("addSiteVisitToEEM Error: $e");
-//       return false;
-//     }
-//   }
-//
-// // ── Update existing site visit row in EEM child table ─────────────────
-//   Future<bool> updateSiteVisitInEEM({
-//     required String eemName,
-//     required String rowName,
-//     required String customer,
-//     required String site,
-//     required double siteLat,
-//     required double siteLong,
-//     required String remarks,
-//     double? actualDistance,       // ← add this
-//
-//   }) async {
-//     final cookies = await _sharedPrefService.getCookies();
-//
-//     try {
-//       // Fetch existing rows
-//       final detailResponse = await _dio.get(
-//         "/resource/Executive Expense Manager/$eemName",
-//         options: Options(
-//           headers: {
-//             'Content-Type': 'application/json',
-//             'Cookie': cookies,
-//           },
-//         ),
-//       );
-//
-//       if (detailResponse.statusCode != 200) return false;
-//
-//       final existing = detailResponse.data["data"];
-//       final List existingRows =
-//       List.from(existing["employee_site_tracking"] ?? []);
-//
-//       // Find and update the matching row
-//       final updatedRows = existingRows.map((row) {
-//         if (row["name"] == rowName) {
-//           return {
-//             ...Map<String, dynamic>.from(row),
-//             "customer": customer,
-//             "site": site,           // ← add this
-//             "site_lat": siteLat,
-//             "site_long": siteLong,
-//             "remarks": remarks,
-//             if (actualDistance != null) "actual_distance": actualDistance,
-//
-//           };
-//         }
-//         return row;
-//       }).toList();
-//
-//       final response = await _dio.put(
-//         "/resource/Executive Expense Manager/$eemName",
-//         data: {
-//           "data": {
-//             "employee_site_tracking": updatedRows,
-//           }
-//         },
-//         options: Options(
-//           headers: {
-//             'Content-Type': 'application/json',
-//             'Cookie': cookies,
-//           },
-//         ),
-//       );
-//
-//       return response.statusCode == 200;
-//     } catch (e) {
-//       debugPrint("updateSiteVisitInEEM Error: $e");
-//       return false;
-//     }
-//   }
   Future<String?> addSiteVisitToEEM({
     required String eemName,
     required String customer,
@@ -8144,6 +8098,9 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
     required String remarks,
     required String checkinTime,
     double? actualDistance,
+    String? address,           // ← add
+    String? contactNumber,     // ← add
+    String? category,          // ← add
   }) async {
     final cookies = await _sharedPrefService.getCookies();
 
@@ -8177,6 +8134,10 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
           "distance_travelled": 0,
           "actual_distance": actualDistance ?? 0,
           "checkin_time": checkinTime,
+          if (address != null && address.isNotEmpty) "address": address,
+          if (contactNumber != null && contactNumber.isNotEmpty)
+            "contact_number": contactNumber,
+          if (category != null && category.isNotEmpty) "category": category,
         }
       ];
 
@@ -8239,6 +8200,9 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
     required double siteLong,
     required String remarks,
     double? actualDistance,
+    String? address,           // ← add
+    String? contactNumber,     // ← add
+    String? category,
   }) async {
     final cookies = await _sharedPrefService.getCookies();
 
@@ -8272,6 +8236,9 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
             "site_long": siteLong,
             "remarks": remarks,
             if (actualDistance != null) "actual_distance": actualDistance,
+            if (address != null) "address": address,
+            if (contactNumber != null) "contact_number": contactNumber,
+            if (category != null) "category": category,
           };
         }
         return row;
@@ -8321,6 +8288,102 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
     } catch (e) {
       debugPrint("updateSiteVisitInEEM Error: $e");
       return "Unexpected error: $e";
+    }
+  }
+  Future<List<Map<String, dynamic>>> fetchUnsubmittedEEMs(
+      String employee) async {
+    final cookies = await _sharedPrefService.getCookies();
+
+    try {
+      final response = await _dio.get(
+        "/resource/Executive Expense Manager",
+        queryParameters: {
+          "fields": jsonEncode([
+            "name",
+            "date",
+            "employee_name",
+            "total_expense",
+            "vehicle_type",
+            "docstatus",
+          ]),
+          "filters": jsonEncode([
+            ["Executive Expense Manager", "employee", "=", employee],
+            ["Executive Expense Manager", "docstatus", "=", 0],
+          ]),
+          "order_by": "date desc",
+          "limit_page_length": 20,
+        },
+        options: Options(
+          headers: {
+            'Content-Type': 'application/json',
+            'Cookie': cookies,
+          },
+          validateStatus: (status) => status != null && status < 500,
+        ),
+      );
+
+      if (response.statusCode == 200) {
+        final List data = response.data["data"] ?? [];
+        return data.cast<Map<String, dynamic>>();
+      }
+    } catch (e) {
+      debugPrint("fetchUnsubmittedEEMs Error: $e");
+    }
+    return [];
+  }
+  Future<bool> submitEEMByName(String eemName) async {
+    final cookies = await _sharedPrefService.getCookies();
+
+    try {
+      // Fetch existing EEM to preserve all fields
+      final detailResponse = await _dio.get(
+        "/resource/Executive Expense Manager/$eemName",
+        options: Options(
+          headers: {
+            'Content-Type': 'application/json',
+            'Cookie': cookies,
+          },
+          validateStatus: (status) => status != null && status < 500,
+        ),
+      );
+
+      if (detailResponse.statusCode != 200) return false;
+
+      final existing = detailResponse.data["data"];
+
+      final response = await _dio.put(
+        "/resource/Executive Expense Manager/$eemName",
+        data: {
+          "data": {
+            ...Map<String, dynamic>.from(existing),
+            "docstatus": 1,
+          }
+        },
+        options: Options(
+          headers: {
+            'Content-Type': 'application/json',
+            'Cookie': cookies,
+          },
+          validateStatus: (status) => status != null && status < 500,
+        ),
+      );
+
+      debugPrint("submitEEMByName Status: ${response.statusCode}");
+      debugPrint("submitEEMByName Response: ${response.data}");
+
+      if (response.statusCode == 417) {
+        final errorMsg = response.data["exception"] ??
+            response.data["_server_messages"] ??
+            response.data["message"] ??
+            response.data.toString();
+        debugPrint("submitEEMByName 417 Error: $errorMsg");
+        return false;
+      }
+
+      return response.statusCode == 200;
+    } catch (e) {
+      debugPrint("submitEEMByName Error: $e");
+      return false;
     }
   }
 // ── Fetch today's site visits from EEM child table ────────────────────
@@ -8772,24 +8835,64 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
     }
     return null;
   }
+
+
   // Future<bool> updateEEMEndDetails({
   //   required String eemName,
+  //   required String startTime,   // ← add this
+  //   required String date,        // ← add this
   //   required String endTime,
   //   required double endLat,
   //   required double endLong,
   //   required double endOdometer,
+  //   double? actualEndDistance,   // ← add
+  //   String? endNarration,
+  // }) async {
+  // Future<bool> updateEEMEndDetails({
+  //   required String eemName,
+  //   required String startTime,
+  //   required String date,
+  //   required String endTime,
+  //   required double endLat,
+  //   required double endLong,
+  //   double? endOdometer,
+  //   double? actualEndDistance,
+  //   String? endNarration,
   // }) async {
   //   final cookies = await _sharedPrefService.getCookies();
   //
+  //   // final body = {
+  //   //   "data": {
+  //   //     "start_time": startTime,   // ← add this
+  //   //     "date": date,              // ← add this
+  //   //     "end_time": endTime,
+  //   //     "end_lat": endLat,
+  //   //     "end_long": endLong,
+  //   //     "end_odometerkm": endOdometer,
+  //   //     if (actualEndDistance != null)
+  //   //       "actual_end_distance": actualEndDistance,  // ← add
+  //   //     if (endNarration != null)
+  //   //       "end_narration": endNarration,
+  //   //   }
+  //   // };
   //   final body = {
   //     "data": {
+  //       "start_time": startTime,
+  //       "date": date,
   //       "end_time": endTime,
   //       "end_lat": endLat,
   //       "end_long": endLong,
-  //       "end_odometerkm": endOdometer,
+  //
+  //       if (endOdometer != null)
+  //         "end_odometerkm": endOdometer,
+  //
+  //       if (actualEndDistance != null)
+  //         "actual_end_distance": actualEndDistance,
+  //
+  //       if (endNarration != null)
+  //         "end_narration": endNarration,
   //     }
   //   };
-  //
   //   try {
   //     final response = await _dio.put(
   //       "/resource/Executive Expense Manager/$eemName",
@@ -8799,8 +8902,22 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
   //           'Content-Type': 'application/json',
   //           'Cookie': cookies,
   //         },
+  //         validateStatus: (status) => status != null && status < 500,
   //       ),
   //     );
+  //
+  //     debugPrint("updateEEMEndDetails Status: ${response.statusCode}");
+  //     debugPrint("updateEEMEndDetails Response: ${response.data}");
+  //
+  //     if (response.statusCode == 417) {
+  //       final errorMsg = response.data["exception"] ??
+  //           response.data["_server_messages"] ??
+  //           response.data["message"] ??
+  //           response.data.toString();
+  //       debugPrint("updateEEMEndDetails 417 Error Body: $errorMsg");
+  //       return false;
+  //     }
+  //
   //     return response.statusCode == 200;
   //   } catch (e) {
   //     debugPrint("updateEEMEndDetails Error: $e");
@@ -8809,30 +8926,61 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
   // }
   Future<bool> updateEEMEndDetails({
     required String eemName,
-    required String startTime,   // ← add this
-    required String date,        // ← add this
     required String endTime,
-    required double endLat,
-    required double endLong,
-    required double endOdometer,
+    // required double endLat,
+    // required double endLong,
+    double? endLat,
+    double? endLong,
+    double? endOdometer,
+    double? actualEndDistance,
+    String? endNarration,
   }) async {
     final cookies = await _sharedPrefService.getCookies();
 
-    final body = {
-      "data": {
-        "start_time": startTime,   // ← add this
-        "date": date,              // ← add this
-        "end_time": endTime,
-        "end_lat": endLat,
-        "end_long": endLong,
-        "end_odometerkm": endOdometer,
-      }
-    };
-
     try {
+      // Fetch complete EEM
+      final detailResponse = await _dio.get(
+        "/resource/Executive Expense Manager/$eemName",
+        options: Options(
+          headers: {
+            'Content-Type': 'application/json',
+            'Cookie': cookies,
+          },
+        ),
+      );
+
+      if (detailResponse.statusCode != 200) return false;
+
+      final existing =
+      Map<String, dynamic>.from(detailResponse.data["data"]);
+
+      existing["end_time"] = endTime;
+      // existing["end_lat"] = endLat;
+      // existing["end_long"] = endLong;
+      if (endLat != null) {
+        existing["end_lat"] = endLat;
+      }
+
+      if (endLong != null) {
+        existing["end_long"] = endLong;
+      }
+      if (endOdometer != null) {
+        existing["end_odometerkm"] = endOdometer;
+      }
+
+      if (actualEndDistance != null) {
+        existing["actual_end_distance"] = actualEndDistance;
+      }
+
+      if (endNarration != null) {
+        existing["end_narration"] = endNarration;
+      }
+
       final response = await _dio.put(
         "/resource/Executive Expense Manager/$eemName",
-        data: body,
+        data: {
+          "data": existing,
+        },
         options: Options(
           headers: {
             'Content-Type': 'application/json',
@@ -8841,18 +8989,6 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
           validateStatus: (status) => status != null && status < 500,
         ),
       );
-
-      debugPrint("updateEEMEndDetails Status: ${response.statusCode}");
-      debugPrint("updateEEMEndDetails Response: ${response.data}");
-
-      if (response.statusCode == 417) {
-        final errorMsg = response.data["exception"] ??
-            response.data["_server_messages"] ??
-            response.data["message"] ??
-            response.data.toString();
-        debugPrint("updateEEMEndDetails 417 Error Body: $errorMsg");
-        return false;
-      }
 
       return response.statusCode == 200;
     } catch (e) {
@@ -9174,7 +9310,38 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
 
   //checkin
 // EEM List
+  Future<List<Map<String, dynamic>>> fetchEEMHistory({
+    required String fromDate,
+    required String toDate,
+  }) async {
+    try {
+      final cookies = await _sharedPrefService.getCookies();
 
+      final response = await _dio.get(
+        "/method/tq_erphr.pwa_api.get_eem_history",
+        queryParameters: {
+          "from_date": fromDate,
+          "to_date": toDate,
+        },
+        options: Options(headers: {'Cookie': cookies}),
+      );
+
+      if (response.statusCode == 200) {
+        final message = response.data["message"];
+        if (message is List) {
+          return List<Map<String, dynamic>>.from(message);
+        }
+        // fallback in case the payload isn't wrapped under "message"
+        final data = response.data["data"];
+        if (data is List) {
+          return List<Map<String, dynamic>>.from(data);
+        }
+      }
+    } catch (e) {
+      debugPrint("fetchEEMHistory Error: $e");
+    }
+    return [];
+  }
   Future<List<Map<String, dynamic>>> fetchEEMList(
       String employee, {
         String? fromDate,
@@ -9202,6 +9369,9 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
             "employee_name",
             "total_expense",
             "docstatus",
+            "total_distance",   // 🆕
+            "start_odometerkm",      // 🆕
+            "end_odometerkm",
           ]),
           "filters": jsonEncode(filters),
           "order_by": "name desc",
@@ -9901,7 +10071,7 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
     }
   }
 
-  Future<bool> createMaintenanceVisit({
+  Future<bool> createMaintenanceVisits({
     required String customer,
     required String customerName,
     required String mntcDate,
@@ -10178,6 +10348,349 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
 
     return null;
   }
+  Future<String?> getEmployeeNameByUserId(String userId) async {
+    try {
+      final cookies = await _sharedPrefService.getCookies();
+
+      final response = await _dio.get(
+        '/resource/Employee',
+        queryParameters: {
+          'fields': '["name","employee_name"]',
+          'filters': jsonEncode([
+            ["Employee", "user_id", "=", userId],
+          ]),
+          'limit_page_length': 1,
+        },
+        options: Options(headers: {'Cookie': cookies}),
+      );
+
+      if (response.statusCode != 200) return null;
+
+      final data = response.data["data"];
+      if (data == null || (data as List).isEmpty) return null;
+
+      return data.first['employee_name']?.toString();
+    } catch (e) {
+      debugPrint("getEmployeeNameByUserId Error: $e");
+      return null;
+    }
+  }
+  // Future<List<Map<String, dynamic>>> fetchMaintenanceScheduleTaskList({
+  //   required String serviceEngineer,
+  // }) async {
+  //   try {
+  //     final cookies = await _sharedPrefService.getCookies();
+  //
+  //     final response = await _dio.get(
+  //       '/resource/Maintenance Schedule Task',
+  //       queryParameters: {
+  //         'fields': '["name","maintenance_schedule","customer","item_code","scheduled_date","completion_status"]',
+  //         'filters': jsonEncode([
+  //           ["Maintenance Schedule Task", "service_engineer", "=", serviceEngineer],
+  //           ["Maintenance Schedule Task", "docstatus", "=", 1],
+  //         ]),
+  //         'order_by': 'scheduled_date asc',
+  //       },
+  //       options: Options(headers: {'Cookie': cookies}),
+  //     );
+  //
+  //     if (response.statusCode != 200) return [];
+  //
+  //     final data = response.data["data"];
+  //     if (data == null) return [];
+  //
+  //     return List<Map<String, dynamic>>.from(data);
+  //   } catch (e) {
+  //     debugPrint("fetchMaintenanceScheduleTaskList Error: $e");
+  //     return [];
+  //   }
+  // }
+  Future<List<Map<String, dynamic>>> fetchMaintenanceScheduleTaskList({
+    required String serviceEngineer,
+    int limitStart = 0,
+    int pageLength = 20,
+  }) async {
+    try {
+      final cookies = await _sharedPrefService.getCookies();
+
+      final response = await _dio.get(
+        '/resource/Maintenance Schedule Task',
+        queryParameters: {
+          'fields':
+          '["name","maintenance_schedule","customer","item_code","scheduled_date","completion_status"]',
+          'filters': jsonEncode([
+            ["Maintenance Schedule Task", "service_engineer", "=", serviceEngineer],
+            ["Maintenance Schedule Task", "docstatus", "=", 1],
+          ]),
+          'order_by': 'name desc',
+          'limit_start': limitStart,
+          'limit_page_length': pageLength,
+        },
+        options: Options(headers: {'Cookie': cookies}),
+      );
+
+      if (response.statusCode != 200) return [];
+
+      final data = response.data["data"];
+      if (data == null) return [];
+
+      return List<Map<String, dynamic>>.from(data);
+    } catch (e) {
+      debugPrint("fetchMaintenanceScheduleTaskList Error: $e");
+      return [];
+    }
+  }
+  Future<Map<String, dynamic>?> fetchMaintenanceScheduleTaskAddressDetails({
+    required String taskName,
+  }) async {
+    try {
+      final cookies = await _sharedPrefService.getCookies();
+
+      final response = await _dio.get(
+        '/resource/Maintenance Schedule Task/${Uri.encodeComponent(taskName)}',
+        queryParameters: {
+          'fields':
+          '["customer","customer_current_address","contact","completion_status","customer_billing_address","email"]',
+        },
+        options: Options(headers: {'Cookie': cookies}),
+      );
+
+      if (response.statusCode != 200) return null;
+
+      final data = response.data["data"];
+      if (data == null) return null;
+
+      return Map<String, dynamic>.from(data);
+    } catch (e) {
+      debugPrint("fetchMaintenanceScheduleTaskAddressDetails Error: $e");
+      return null;
+    }
+  }
+
+  Future<bool> updateMaintenanceScheduleTaskAddressDetails({
+    required String taskName,
+    required String customerCurrentAddress,
+    required String contact,
+  }) async {
+    try {
+      final cookies = await _sharedPrefService.getCookies();
+
+      final response = await _dio.put(
+        '/resource/Maintenance Schedule Task/${Uri.encodeComponent(taskName)}',
+        data: {
+          'customer_current_address': customerCurrentAddress,
+          'contact': contact,
+        },
+        options: Options(headers: {
+          'Content-Type': 'application/json',
+          'Cookie': cookies,
+        }),
+      );
+
+      return response.statusCode == 200;
+    } catch (e) {
+      debugPrint("updateMaintenanceScheduleTaskAddressDetails Error: $e");
+      return false;
+    }
+  }
+  Future<Map<String, dynamic>?> fetchMappedMaintenanceVisit({
+    required String sourceName,
+  }) async {
+    try {
+      final cookies = await _sharedPrefService.getCookies();
+
+      final response = await _dio.post(
+        '/method/frappe.model.mapper.make_mapped_doc',
+        queryParameters: {
+          'method': 'tq_crm_support.api.maintenance_schedule_api.make_maintenance_visit_from_task',
+          'source_name': sourceName,
+        },
+        options: Options(headers: {
+          'Content-Type': 'application/json',
+          'Cookie': cookies,
+        }),
+      );
+
+      if (response.statusCode != 200) return null;
+
+      final data = response.data["message"];
+      if (data == null) return null;
+
+      return Map<String, dynamic>.from(data);
+    } catch (e) {
+      debugPrint("fetchMappedMaintenanceVisit Error: $e");
+      return null;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> searchServicePerson(String txt) async {
+    try {
+      final cookies = await _sharedPrefService.getCookies();
+
+      final response = await _dio.get(
+        '/method/frappe.desk.search.search_link',
+        queryParameters: {
+          'txt': txt,
+          'doctype': 'Sales Person',
+          'ignore_user_permissions': 0,
+          'reference_doctype': 'Maintenance Visit Purpose',
+          'page_length': 10,
+          'link_fieldname': 'service_person',
+        },
+        options: Options(headers: {'Cookie': cookies}),
+      );
+
+      if (response.statusCode != 200) return [];
+
+      final results = response.data["message"];
+      if (results == null) return [];
+
+      return List<Map<String, dynamic>>.from(results);
+    } catch (e) {
+      debugPrint("searchServicePerson Error: $e");
+      return [];
+    }
+  }
+
+
+  Future<bool> isCustomerConfirmationForVisitEnabled() async {
+    try {
+      final cookies = await _sharedPrefService.getCookies();
+
+      final response = await _dio.get(
+        '/method/frappe.client.get_single_value',
+        queryParameters: {
+          'doctype': 'CRM Support Settings',
+          'field': 'customer_confirmation_for_visit',
+        },
+        options: Options(headers: {'Cookie': cookies}),
+      );
+
+      if (response.statusCode != 200) return false;
+
+      final value = response.data["message"];
+      // message can come back as 0/1 (int) or "0"/"1" (string) depending on Frappe version
+      return value == 1 || value == "1";
+    } catch (e) {
+      debugPrint("isCustomerConfirmationForVisitEnabled Error: $e");
+      return false; // default to direct-submit behavior if the check fails
+    }
+  }
+
+  Future<Map<String, dynamic>?> createMaintenanceVisit(
+      Map<String, dynamic> payload) async {
+    try {
+      final cookies = await _sharedPrefService.getCookies();
+
+      final response = await _dio.post(
+        '/resource/CRM Maintenance Visit',
+        data: payload,
+        options: Options(headers: {
+          'Content-Type': 'application/json',
+          'Cookie': cookies,
+        }),
+      );
+
+      if (response.statusCode != 200) return null;
+
+      final data = response.data["data"];
+      if (data == null) return null;
+
+      return Map<String, dynamic>.from(data);
+    } catch (e) {
+      debugPrint("createMaintenanceVisit Error: $e");
+      return null;
+    }
+  }
+  Future<Map<String, dynamic>?> generateCustomerConfirmationCode({
+    required String maintenanceVisit,
+  }) async {
+    try {
+      final cookies = await _sharedPrefService.getCookies();
+
+      final response = await _dio.get(
+        '/method/tq_crm_support.api.maintenance_schedule_api.generate_customer_confirmation_code',
+        queryParameters: {
+          'maintenance_visit': maintenanceVisit,
+        },
+        options: Options(headers: {'Cookie': cookies}),
+      );
+
+      if (response.statusCode != 200) return null;
+
+      final data = response.data["message"];
+      if (data == null) return null;
+
+      return Map<String, dynamic>.from(data);
+    } catch (e) {
+      debugPrint("generateCustomerConfirmationCode Error: $e");
+      return null;
+    }
+  }
+  Future<Map<String, dynamic>?> fetchMaintenanceVisitByNames(String docName) async {
+    try {
+      final cookies = await _sharedPrefService.getCookies();
+
+      final response = await _dio.get(
+        '/resource/CRM Maintenance Visit/${Uri.encodeComponent(docName)}',
+        options: Options(headers: {'Cookie': cookies}),
+      );
+
+      if (response.statusCode != 200) return null;
+
+      final data = response.data["data"];
+      if (data == null) return null;
+
+      return Map<String, dynamic>.from(data);
+    } catch (e) {
+      debugPrint("fetchMaintenanceVisitByName Error: $e");
+      return null;
+    }
+  }
+  Future<Map<String, dynamic>> submitMaintenanceVisit(
+      Map<String, dynamic> doc, {
+        String? confirmationCode,
+      }) async {
+    try {
+      final cookies = await _sharedPrefService.getCookies();
+
+      final docToSubmit = {
+        ...doc,
+        if (confirmationCode != null) 'confirmation_code': confirmationCode,
+      };
+
+      final response = await _dio.post(
+        '/method/frappe.client.submit',
+        data: {
+          'doc': jsonEncode(docToSubmit),
+        },
+        options: Options(
+          headers: {
+            'Content-Type': 'application/json',
+            'Cookie': cookies,
+          },
+          validateStatus: (status) => status != null && status < 500,
+        ),
+      );
+
+      if (response.statusCode == 200) {
+        return {'success': true, 'data': response.data["message"]};
+      }
+
+      final exception = response.data is Map
+          ? response.data["exception"]?.toString() ??
+          response.data["message"]?.toString()
+          : null;
+
+      return {
+        'success': false,
+        'error': exception ?? 'Submission failed',
+      };
+    } catch (e) {
+      debugPrint("submitMaintenanceVisit Error: $e");
+      return {'success': false, 'error': 'Submission failed'};
+    }
+  }
   //maintenance visit
 
   //estimate preparation
@@ -10274,9 +10787,13 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
       }
 
       return {"success": true, "docname": docname};
+    // } catch (e) {
+    //   debugPrint("createEstimate Error: $e");
+    //   return {"success": false, "error": e.toString()};
+    // }
     } catch (e) {
       debugPrint("createEstimate Error: $e");
-      return {"success": false, "error": e.toString()};
+      return {"success": false, "error": _friendlyError(e)};
     }
   }
 
@@ -10593,51 +11110,34 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
           "Failed to save draft (${response.statusCode})";
       debugPrint("saveDraftEstimate failed: $serverMessage");
       return {"success": false, "error": serverMessage};
+    // } catch (e) {
+    //   debugPrint("saveDraftEstimate Error: $e");
+    //   return {"success": false, "error": e.toString()};
+    // }
     } catch (e) {
       debugPrint("saveDraftEstimate Error: $e");
-      return {"success": false, "error": e.toString()};
+      return {"success": false, "error": _friendlyError(e)};
     }
   }
-
+  String _friendlyError(dynamic e) {
+    if (e is DioException) {
+      switch (e.response?.statusCode) {
+        case 500: return 'Server error. Please check the details and try again.';
+        case 417: return 'Invalid data. Please verify the entered details.';
+        case 403: return 'Session expired. Please log in again.';
+        case 404: return 'Record not found. Please refresh and try again.';
+      }
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout) {
+        return 'Connection timed out. Please check your network.';
+      }
+      if (e.type == DioExceptionType.connectionError) {
+        return 'No internet connection. Please try again.';
+      }
+    }
+    return 'Something went wrong. Please try again.';
+  }
 // Submit + WhatsApp
-//   Future<Map<String, dynamic>> submitEstimate({
-//     required String docname,
-//     required String contact,
-//   }) async {
-//     final cookies = await _sharedPrefService.getCookies();
-//     final headers = {
-//       'Content-Type': 'application/json',
-//       'Cookie': cookies,
-//     };
-//
-//     try {
-//       // Submit
-//       final submitResponse = await _dio.put(
-//         "/resource/Tq Estimate/$docname",
-//         data: {"docstatus": 1},
-//         options: Options(headers: headers),
-//       );
-//
-//       if (submitResponse.statusCode != 200) {
-//         return {"success": false, "error": "Submission failed"};
-//       }
-//       debugPrint("Submitted: $docname");
-//
-//       // WhatsApp
-//       final phone = "91$contact";
-//       await _dio.post(
-//         "/method/tqerp_bd.api.send_whatsapp_estimate",
-//         queryParameters: {"docname": docname, "phone": phone},
-//         options: Options(headers: headers),
-//       );
-//       debugPrint("WhatsApp sent to $phone");
-//
-//       return {"success": true, "docname": docname};
-//     } catch (e) {
-//       debugPrint("submitEstimate Error: $e");
-//       return {"success": false, "error": e.toString()};
-//     }
-//   }
 
   Future<Map<String, dynamic>> submitEstimate({
     required String docname,
@@ -10692,9 +11192,13 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
       }
 
       return {"success": true, "docname": docname};
+    // } catch (e) {
+    //   debugPrint("submitEstimate Error: $e");
+    //   return {"success": false, "error": e.toString()};
+    // }
     } catch (e) {
       debugPrint("submitEstimate Error: $e");
-      return {"success": false, "error": e.toString()};
+      return {"success": false, "error": _friendlyError(e)};
     }
   }
   //estimate preparation
@@ -10742,90 +11246,42 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
 
   //appointments
   //current stock list
+
   Future<CurrentStockResponse?> currentStockList(context) async {
     final url =
         '/method/erpnext.stock.dashboard.item_dashboard.get_data?fields=["name","item_code","item_name","actual_qty","planned_qty","projected_qty","reserved_qty","reserved_stock","warehouse"]';
 
-    try {
+    return _fetchAndMergeTransit(() async {   // ✅ wrap with helper
       final cookies = await _sharedPrefService.getCookies();
-
-      debugPrint('Requesting  data from URL: ${baseUrl + url}');
-      final response = await _dio.get(
-        url,
-        options: Options(
-          headers: {
-            'Content-Type': 'application/json',
-            'Cookie': cookies,
-          },
-          validateStatus: (status) {
-            return status! < 500;
-          },
-        ),
-      );
-
-      debugPrint('Response  status: ${response.statusCode}');
-      debugPrint('Response data: ${response.data}');
-
-      if (response.statusCode == 200) {
-        // print("Response details :::::${response.data[0].itemCode}");
-        return CurrentStockResponse.fromJson(response.data);
-      } else {
-        apiErrorHandler.handleHttpError(context, response);
-      }
-    } on DioException catch (e) {
-      debugPrint('DioException: ${e.message}');
-      if (e.response != null) {
-        debugPrint('Response data: ${e.response?.data}');
-      }
-      throw Exception('Failed to fetch  data');
-    } catch (e) {
-      debugPrint('Exception: $e');
-      throw Exception('Failed to fetch  data');
-    }
+      final response = await _dio.get(url,
+          options: Options(
+            headers: {'Content-Type': 'application/json', 'Cookie': cookies},
+            validateStatus: (status) => status! < 500,
+          ));
+      if (response.statusCode == 200) return CurrentStockResponse.fromJson(response.data);
+      apiErrorHandler.handleHttpError(context, response);
+      return null;
+    }, context);
   }
 
   //current stock filter
+
   Future<CurrentStockResponse?> currentStockFilter(
       String itemCode, String warehouse, context) async {
     final url =
         '/method/erpnext.stock.dashboard.item_dashboard.get_data?item_code=$itemCode&warehouse=$warehouse';
 
-    try {
+    return _fetchAndMergeTransit(() async {   // ✅ wrap with helper
       final cookies = await _sharedPrefService.getCookies();
-
-      debugPrint('Requesting  data from URL: ${baseUrl + url}');
-      final response = await _dio.get(
-        url,
-        options: Options(
-          headers: {
-            'Content-Type': 'application/json',
-            'Cookie': cookies,
-          },
-          validateStatus: (status) {
-            return status! < 500;
-          },
-        ),
-      );
-
-      debugPrint('Response  status: ${response.statusCode}');
-      debugPrint('Response data: ${response.data}');
-
-      if (response.statusCode == 200) {
-        // print("Response details :::::${response.data[0].itemCode}");
-        return CurrentStockResponse.fromJson(response.data);
-      } else {
-        apiErrorHandler.handleHttpError(context, response);
-      }
-    } on DioException catch (e) {
-      debugPrint('DioException: ${e.message}');
-      if (e.response != null) {
-        debugPrint('Response data: ${e.response?.data}');
-      }
-      throw Exception('Failed to fetch  data');
-    } catch (e) {
-      debugPrint('Exception: $e');
-      throw Exception('Failed to fetch  data');
-    }
+      final response = await _dio.get(url,
+          options: Options(
+            headers: {'Content-Type': 'application/json', 'Cookie': cookies},
+            validateStatus: (status) => status! < 500,
+          ));
+      if (response.statusCode == 200) return CurrentStockResponse.fromJson(response.data);
+      apiErrorHandler.handleHttpError(context, response);
+      return null;
+    }, context);
   }
   Future<List<Map<String, dynamic>>> searchItem(String query, BuildContext context) async {
     final url =
@@ -10860,74 +11316,110 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
       return [];
     }
   }
-  Future<CurrentStockResponse?> currentStockListByItem(BuildContext context, String itemCode) async {
-    final url =
-        '/method/erpnext.stock.dashboard.item_dashboard.get_data?item_code=$itemCode';
-
+  Future<({Map<String, double> qtyMap, Map<String, List<TransitItem>> detailMap})>
+  fetchInTransitData(context) async {
     try {
       final cookies = await _sharedPrefService.getCookies();
+      const url = '/method/tqerp_mobibiz_serv.api.get_in_transit_item_details';
 
-      debugPrint('Requesting filtered data from URL: ${baseUrl + url}');
       final response = await _dio.get(
         url,
         options: Options(
-          headers: {
-            'Content-Type': 'application/json',
-            'Cookie': cookies,
-          },
-          validateStatus: (status) {
-            return status! < 500;
-          },
-        ),
-      );
-
-      debugPrint('Response status: ${response.statusCode}');
-      debugPrint('Response data: ${response.data}');
-
-      if (response.statusCode == 200) {
-        return CurrentStockResponse.fromJson(response.data);
-      } else {
-        apiErrorHandler.handleHttpError(context, response);
-      }
-    } catch (e) {
-      debugPrint('Error fetching filtered stock: $e');
-      throw Exception('Failed to fetch filtered stock data');
-    }
-    return null;
-  }
-  Future<CurrentStockResponse?> currentStockListByWarehouse(BuildContext context, String warehouse) async {
-    final url = '/method/erpnext.stock.dashboard.item_dashboard.get_data?warehouse=$warehouse';
-
-    try {
-      final cookies = await _sharedPrefService.getCookies();
-
-      debugPrint('Requesting filtered data from URL: ${baseUrl + url}');
-      final response = await _dio.get(
-        url,
-        options: Options(
-          headers: {
-            'Content-Type': 'application/json',
-            'Cookie': cookies,
-          },
+          headers: {'Content-Type': 'application/json', 'Cookie': cookies},
           validateStatus: (status) => status! < 500,
         ),
       );
 
-      debugPrint('Response status: ${response.statusCode}');
-      debugPrint('Response data: ${response.data}');
-
       if (response.statusCode == 200) {
-        return CurrentStockResponse.fromJson(response.data);
-      } else {
-        apiErrorHandler.handleHttpError(context, response);
+        final data = response.data['message'];
+        if (data == null || data['status'] != 'success') {
+          return (qtyMap: <String, double>{}, detailMap: <String, List<TransitItem>>{});
+        }
+
+        final List items = data['data'] ?? [];
+        final Map<String, double> qtyMap = {};
+        final Map<String, List<TransitItem>> detailMap = {};
+
+        for (final entry in items) {
+          final itemCode = entry['item'] as String? ?? '';
+          final transitItem = TransitItem.fromJson(entry);
+
+          qtyMap[itemCode] = (qtyMap[itemCode] ?? 0) + transitItem.qty;
+          detailMap.putIfAbsent(itemCode, () => []).add(transitItem);
+        }
+
+        return (qtyMap: qtyMap, detailMap: detailMap);
       }
+      return (qtyMap: <String, double>{}, detailMap: <String, List<TransitItem>>{});
     } catch (e) {
-      debugPrint('Error fetching warehouse stock: $e');
-      throw Exception('Failed to fetch stock data by warehouse');
+      debugPrint('Error fetching transit data: $e');
+      return (qtyMap: <String, double>{}, detailMap: <String, List<TransitItem>>{});
     }
-    return null;
+  }
+// ✅ Add this field at class level in your API service or pass it out via response
+  Map<String, List<TransitItem>> _transitDetailMap = {};
+
+  Map<String, List<TransitItem>> get transitDetailMap => _transitDetailMap;
+
+  Future<CurrentStockResponse?> _fetchAndMergeTransit(
+      Future<CurrentStockResponse?> Function() stockFetch, context) async {
+    final results = await Future.wait([
+      stockFetch(),
+      fetchInTransitData(context),
+    ]);
+
+    final stockResponse = results[0] as CurrentStockResponse?;
+    final transitData = results[1] as ({
+    Map<String, double> qtyMap,
+    Map<String, List<TransitItem>> detailMap
+    });
+
+    _transitDetailMap = transitData.detailMap; // ✅ store for later use
+
+    if (stockResponse?.message != null) {
+      for (final item in stockResponse!.message!) {
+        item.transitQty = transitData.qtyMap[item.itemCode] ?? 0.0;
+      }
+    }
+
+    return stockResponse;
   }
 
+  Future<CurrentStockResponse?> currentStockListByItem(
+      BuildContext context, String itemCode) async {
+    final url =
+        '/method/erpnext.stock.dashboard.item_dashboard.get_data?item_code=$itemCode';
+
+    return _fetchAndMergeTransit(() async {   // ✅ wrap with helper
+      final cookies = await _sharedPrefService.getCookies();
+      final response = await _dio.get(url,
+          options: Options(
+            headers: {'Content-Type': 'application/json', 'Cookie': cookies},
+            validateStatus: (status) => status! < 500,
+          ));
+      if (response.statusCode == 200) return CurrentStockResponse.fromJson(response.data);
+      apiErrorHandler.handleHttpError(context, response);
+      return null;
+    }, context);
+  }
+
+  Future<CurrentStockResponse?> currentStockListByWarehouse(
+      BuildContext context, String warehouse) async {
+    final url =
+        '/method/erpnext.stock.dashboard.item_dashboard.get_data?warehouse=$warehouse';
+
+    return _fetchAndMergeTransit(() async {   // ✅ wrap with helper
+      final cookies = await _sharedPrefService.getCookies();
+      final response = await _dio.get(url,
+          options: Options(
+            headers: {'Content-Type': 'application/json', 'Cookie': cookies},
+            validateStatus: (status) => status! < 500,
+          ));
+      if (response.statusCode == 200) return CurrentStockResponse.fromJson(response.data);
+      apiErrorHandler.handleHttpError(context, response);
+      return null;
+    }, context);
+  }
   Future<List<Map<String, dynamic>>> searchWarehouse(String query, BuildContext context) async {
     final url =
         '/method/frappe.desk.search.search_link?doctype=Warehouse&reference_doctype=Bin&page_length=10&txt=$query';
@@ -10963,248 +11455,6 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
 
   //Search customer
 
-  // Future<CustomerList?> customerSearch(
-  //     String customer,
-  //     BuildContext context,
-  //     ) async {
-  //   try {
-  //     final cookies = await _sharedPrefService.getCookies();
-  //
-  //     final filterBySalesPerson =
-  //     await _sharedPrefService.getCustomerFilterBySalesPerson();
-  //
-  //     String? salesPerson;
-  //     if (filterBySalesPerson) {
-  //       salesPerson = await getSalesPersonWithCache();
-  //       debugPrint("Sales Person for filtering: $salesPerson");
-  //     }
-  //
-  //     // ✅ Normalize: lowercase + remove special chars (matches ERPNext normalization)
-  //     final normalizedSearch = customer
-  //         .toLowerCase()
-  //         .replaceAll(RegExp(r'[^a-z0-9\s]'), '')
-  //         .trim();
-  //
-  //     debugPrint("Search raw       : $customer");
-  //     debugPrint("Search normalized: $normalizedSearch");
-  //
-  //     final fields = jsonEncode([
-  //       "name",
-  //       "customer_name",
-  //       "normalized_customer_name",
-  //       "tax_id",
-  //       "gstin",
-  //       "territory",
-  //       "customer_primary_contact",
-  //       "customer_primary_address",
-  //       "primary_address",
-  //       "mobile_no",
-  //       "email_id",
-  //       "tax_category",
-  //       "customer_group",
-  //       "_liked_by",
-  //     ]);
-  //
-  //     final options = Options(
-  //       headers: {
-  //         "Content-Type": "application/json",
-  //         "Cookie": cookies,
-  //       },
-  //       validateStatus: (status) => status != null && status < 500,
-  //     );
-  //
-  //     // ✅ Sales person base filter (shared by both calls)
-  //     List salesPersonFilter = [];
-  //     if (filterBySalesPerson && salesPerson != null) {
-  //       salesPersonFilter = [["Sales Team", "sales_person", "=", salesPerson]];
-  //     }
-  //
-  //     // ✅ Two parallel calls: one by name, one by normalized_customer_name
-  //     final results = await Future.wait([
-  //       _dio.get(
-  //         "/resource/Customer",
-  //         queryParameters: {
-  //           "fields": fields,
-  //           "filters": jsonEncode([
-  //             ...salesPersonFilter,
-  //             ["Customer", "name", "like", "%$customer%"],
-  //           ]),
-  //         },
-  //         options: options,
-  //       ),
-  //       _dio.get(
-  //         "/resource/Customer",
-  //         queryParameters: {
-  //           "fields": fields,
-  //           "filters": jsonEncode([
-  //             ...salesPersonFilter,
-  //             ["Customer", "normalized_customer_name", "like", "%$normalizedSearch%"],
-  //           ]),
-  //         },
-  //         options: options,
-  //       ),
-  //     ]);
-  //
-  //     final nameResponse = results[0];
-  //     final normalizedResponse = results[1];
-  //
-  //     debugPrint("Name search status      : ${nameResponse.statusCode}");
-  //     debugPrint("Normalized search status: ${normalizedResponse.statusCode}");
-  //     debugPrint("Name search data        : ${nameResponse.data}");
-  //     debugPrint("Normalized search data  : ${normalizedResponse.data}");
-  //
-  //     // ✅ Merge both lists and deduplicate by 'name' field
-  //     final List<dynamic> nameResults =
-  //     nameResponse.statusCode == 200 ? (nameResponse.data['data'] ?? []) : [];
-  //     final List<dynamic> normalizedResults =
-  //     normalizedResponse.statusCode == 200 ? (normalizedResponse.data['data'] ?? []) : [];
-  //
-  //     final seen = <String>{};
-  //     final merged = [...nameResults, ...normalizedResults]
-  //         .where((c) => seen.add(c['name'] as String))
-  //         .toList();
-  //
-  //     debugPrint("Name results count      : ${nameResults.length}");
-  //     debugPrint("Normalized results count: ${normalizedResults.length}");
-  //     debugPrint("Merged unique count     : ${merged.length}");
-  //
-  //     // ✅ Wrap merged list into the same shape CustomerList.fromJson expects
-  //     return CustomerList.fromJson({"data": merged});
-  //   } catch (e) {
-  //     debugPrint("Customer Search Error: $e");
-  //     throw Exception("Failed to search customer");
-  //   }
-  // }
-  // Future<CustomerList?> customerSearch(
-  //     String customer,
-  //     BuildContext context,
-  //     ) async {
-  //   try {
-  //     final cookies = await _sharedPrefService.getCookies();
-  //
-  //     final filterBySalesPerson =
-  //     await _sharedPrefService.getCustomerFilterBySalesPerson();
-  //
-  //     String? salesPerson;
-  //     if (filterBySalesPerson) {
-  //       salesPerson = await getSalesPersonWithCache();
-  //       debugPrint("Sales Person for filtering: $salesPerson");
-  //     }
-  //
-  //     final normalizedSearch = customer
-  //         .toLowerCase()
-  //         .replaceAll(RegExp(r'[^a-z0-9\s]'), '')
-  //         .trim();
-  //
-  //     debugPrint("Search raw       : $customer");
-  //     debugPrint("Search normalized: $normalizedSearch");
-  //
-  //     // ✅ Fields without normalized_customer_name (base, always safe)
-  //     final baseFields = [
-  //       "name",
-  //       "customer_name",
-  //       "tax_id",
-  //       "gstin",
-  //       "territory",
-  //       "customer_primary_contact",
-  //       "customer_primary_address",
-  //       "primary_address",
-  //       "mobile_no",
-  //       "email_id",
-  //       "tax_category",
-  //       "customer_group",
-  //       "_liked_by",
-  //     ];
-  //
-  //     final options = Options(
-  //       headers: {
-  //         "Content-Type": "application/json",
-  //         "Cookie": cookies,
-  //       },
-  //       validateStatus: (status) => status != null && status < 500,
-  //     );
-  //
-  //     List salesPersonFilter = [];
-  //     if (filterBySalesPerson && salesPerson != null) {
-  //       salesPersonFilter = [["Sales Team", "sales_person", "=", salesPerson]];
-  //     }
-  //
-  //     // ── Call 1: search by name (always runs) ────────────────────────────
-  //     final nameResponse = await _dio.get(
-  //       "/resource/Customer",
-  //       queryParameters: {
-  //         "fields": jsonEncode(baseFields),
-  //         "filters": jsonEncode([
-  //           ...salesPersonFilter,
-  //           ["Customer", "name", "like", "%$customer%"],
-  //         ]),
-  //       },
-  //       options: options,
-  //     );
-  //
-  //     debugPrint("Name search status: ${nameResponse.statusCode}");
-  //     debugPrint("Name search data  : ${nameResponse.data}");
-  //
-  //     final List<dynamic> nameResults =
-  //     nameResponse.statusCode == 200
-  //         ? (nameResponse.data['data'] ?? [])
-  //         : [];
-  //
-  //     // ── Call 2: search by normalized_customer_name (optional) ────────────
-  //     List<dynamic> normalizedResults = [];
-  //
-  //     try {
-  //       final normalizedResponse = await _dio.get(
-  //         "/resource/Customer",
-  //         queryParameters: {
-  //           "fields": jsonEncode([...baseFields, "normalized_customer_name"]),
-  //           "filters": jsonEncode([
-  //             ...salesPersonFilter,
-  //             ["Customer", "normalized_customer_name", "like", "%$normalizedSearch%"],
-  //           ]),
-  //         },
-  //         options: options,
-  //       );
-  //
-  //       debugPrint("Normalized search status: ${normalizedResponse.statusCode}");
-  //       debugPrint("Normalized search data  : ${normalizedResponse.data}");
-  //
-  //       // ✅ Check if ERPNext returned a field error — treat as unsupported
-  //       final isFieldError = normalizedResponse.data is Map &&
-  //           (normalizedResponse.data['exc_type'] == 'DataError' ||
-  //               (normalizedResponse.data['exception']
-  //                   ?.toString()
-  //                   .contains('normalized_customer_name') ??
-  //                   false));
-  //
-  //       if (normalizedResponse.statusCode == 200 && !isFieldError) {
-  //         normalizedResults = normalizedResponse.data['data'] ?? [];
-  //         debugPrint("Normalized results count: ${normalizedResults.length}");
-  //       } else {
-  //         debugPrint(
-  //             "normalized_customer_name not available on this ERPNext instance — skipping");
-  //       }
-  //     } catch (e) {
-  //       // ✅ Field not supported — silently skip, name search result is enough
-  //       debugPrint("normalized_customer_name search skipped: $e");
-  //     }
-  //
-  //     // ── Merge & deduplicate ──────────────────────────────────────────────
-  //     final seen = <String>{};
-  //     final merged = [...nameResults, ...normalizedResults]
-  //         .where((c) => seen.add(c['name'] as String))
-  //         .toList();
-  //
-  //     debugPrint("Name results count : ${nameResults.length}");
-  //     debugPrint("Normalized count   : ${normalizedResults.length}");
-  //     debugPrint("Merged unique count: ${merged.length}");
-  //
-  //     return CustomerList.fromJson({"data": merged});
-  //   } catch (e) {
-  //     debugPrint("Customer Search Error: $e");
-  //     throw Exception("Failed to search customer");
-  //   }
-  // }
   // ✅ Cache allowed fields so we only probe once per app session
   static Set<String>? _allowedCustomerFields;
 
@@ -11329,8 +11579,13 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
         "/resource/Customer",
         queryParameters: {
           "fields": jsonEncode(safeFields),
+          // "filters": jsonEncode([
+          //   ...salesPersonFilter,
+          //   ["Customer", "name", "like", "%$customer%"],
+          // ]),
           "filters": jsonEncode([
             ...salesPersonFilter,
+            ["Customer", "disabled", "=", "0"],
             ["Customer", "name", "like", "%$customer%"],
           ]),
         },
@@ -11358,10 +11613,20 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
             "/resource/Customer",
             queryParameters: {
               "fields": jsonEncode(safeFields),
+              // "filters": jsonEncode([
+              //   ...salesPersonFilter,
+              //   ["Customer", "normalized_customer_name", "like",
+              //     "%$normalizedSearch%"],
+              // ]),
               "filters": jsonEncode([
                 ...salesPersonFilter,
-                ["Customer", "normalized_customer_name", "like",
-                  "%$normalizedSearch%"],
+                ["Customer", "disabled", "=", "0"],
+                [
+                  "Customer",
+                  "normalized_customer_name",
+                  "like",
+                  "%$normalizedSearch%"
+                ],
               ]),
             },
             options: options,
@@ -11603,158 +11868,85 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
   // sales Order
 
 
-  Future<String?> fetchDefaultSalesTaxTemplate(String company) async {
-    final url =
-        '/resource/Sales Taxes and Charges Template'
-        '?filters=[["company","=","$company"],["is_default","=",1]]'
-        '&fields=["name"]'
-        '&limit=1';
+  // for  sales order, sales invoice & quotation
 
-    final cookies = await _sharedPrefService.getCookies();
+  Future<Map<String, dynamic>?> createSalesTransactionWithDetails({
+    required String customerName,
+    required List<Map<String, dynamic>> items,
+    required BuildContext context,
+    String doctype = 'Sales Order',
+    String? deliveryDate,
+    String? dueDate,          // Sales Invoice
+    String? postingDate,      // Sales Invoice
+    String? transactionDate,  // 👈 new — Quotation
+    String? validTill,        // 👈 new — Quotation
+    String? setWarehouse,
+    String? branch,                              // 🆕
 
-    final response = await _dio.get(
-      url,
-      options: Options(headers: {
-        'Content-Type': 'application/json',
-        'Cookie': cookies,
-      }),
-    );
+    String applyDiscountOn = 'Net Total',
+    double additionalDiscountPercentage = 0.0,
+    double discountAmount = 0.0,
+    List<Map<String, dynamic>>? salesTeam,
+  }) async {
+    const url = '/method/tqerp_mobibiz_serv.api.create_sales_transaction_with_details';
 
-    final data = response.data['data'];
-    if (data != null && data.isNotEmpty) {
-      return data.first['name'];
-    }
-    return null;
-  }
-  //
-  // Future<SalesOrderResponse?> salesOrder(
-  //     String customerName,
-  //     String deliveryDate,
-  //     List items,
-  //     BuildContext context, {
-  //       Map<String, dynamic>? customerDetails,
-  //       String? setWarehouse,
-  //       // String? quotation,
-  //     }) async {
-  //   const url = '/resource/Sales Order';
-  //
-  //   // 🔹 Fetch user branch + warehouse (may be null)
-  //   final userBranchData = await fetchUserBranch(context);
-  //
-  //   final String? branch = userBranchData?['branch'];
-  //   final String? defaultWarehouse = userBranchData?['default_warehouse'];
-  //   final company = await _sharedPrefService.getCompany();
-  //
-  //   if (company == null || company.isEmpty) {
-  //     throw Exception("Company not selected");
-  //   }
-  //   // 🔹 Build request payload safely
-  //   final Map<String, dynamic> request = {
-  //     "company": company,
-  //     "customer": customerName,
-  //     "delivery_date": deliveryDate,
-  //     "items": items,
-  //   };
-  //   // 🔹 Add branch ONLY if available
-  //   if (branch != null && branch.isNotEmpty) {
-  //     request["branch"] = branch;
-  //   }
-  //
-  //   // 🔹 Warehouse priority:
-  //   // 1. Explicit warehouse
-  //   // 2. User default warehouse
-  //   if (setWarehouse != null && setWarehouse.isNotEmpty) {
-  //     request["set_warehouse"] = setWarehouse;
-  //   } else if (defaultWarehouse != null && defaultWarehouse.isNotEmpty) {
-  //     request["set_warehouse"] = defaultWarehouse;
-  //   }
-  //
-  //   // 🔹 Merge customer details last (optional)
-  //   if (customerDetails != null) {
-  //     request.addAll(customerDetails);
-  //   }
-  //   final taxTemplate = await fetchDefaultSalesTaxTemplate(company);
-  //
-  //   if (taxTemplate != null) {
-  //     request["taxes_and_charges"] = taxTemplate;
-  //   }
-  //
-  //   try {
-  //     final cookies = await _sharedPrefService.getCookies();
-  //
-  //     final response = await _dio.post(
-  //       url,
-  //       data: request,
-  //       options: Options(
-  //         headers: {
-  //           'Content-Type': 'application/json',
-  //           'Cookie': cookies,
-  //         },
-  //         validateStatus: (status) => status! < 500,
-  //       ),
-  //     );
-  //
-  //     if (response.statusCode == 200) {
-  //       return SalesOrderResponse.fromJson(response.data);
-  //     }
-  //
-  //     final data = response.data;
-  //     if (data is Map && data.containsKey('exception')) {
-  //       final raw = data['exception'];
-  //       throw Exception(raw.replaceAll(RegExp(r'<[^>]*>'), ''));
-  //     }
-  //
-  //     throw Exception('Failed to create Sales Order');
-  //   } catch (e) {
-  //     rethrow;
-  //   }
-  // }
-  Future<SalesOrderResponse?> salesOrder(
-      String customerName,
-      String deliveryDate,
-      List items,
-      BuildContext context, {
-        Map<String, dynamic>? customerDetails,
-        String? setWarehouse,
-        String applyDiscountOn = 'Net Total',       // 👇 new
-        double additionalDiscountPercentage = 0.0,    // 👇 new
-        double discountAmount = 0.0,                  // 👇 new
-      }) async {
-    const url = '/resource/Sales Order';
-
-    final userBranchData = await fetchUserBranch(context);
-    final String? branch = userBranchData?['branch'];
-    final String? defaultWarehouse = userBranchData?['default_warehouse'];
     final company = await _sharedPrefService.getCompany();
-
     if (company == null || company.isEmpty) {
       throw Exception("Company not selected");
     }
 
-    final Map<String, dynamic> request = {
-      "company": company,
-      "customer": customerName,
-      "delivery_date": deliveryDate,
-      "items": items,
-      // 👇 Always send apply_discount_on; ERPNext needs it to interpret the others
-      "apply_discount_on": applyDiscountOn,
-      if (additionalDiscountPercentage > 0)
-        "additional_discount_percentage": additionalDiscountPercentage,
-      if (discountAmount > 0) "discount_amount": discountAmount,
-    };
-
-    if (branch != null && branch.isNotEmpty) request["branch"] = branch;
-
-    if (setWarehouse != null && setWarehouse.isNotEmpty) {
-      request["set_warehouse"] = setWarehouse;
-    } else if (defaultWarehouse != null && defaultWarehouse.isNotEmpty) {
-      request["set_warehouse"] = defaultWarehouse;
+    String priceList = 'Standard Selling';
+    try {
+      final fetchedPriceList = await _getSellingPriceList(customerName);
+      if (fetchedPriceList.trim().isNotEmpty) {
+        priceList = fetchedPriceList;
+      }
+    } catch (e) {
+      debugPrint('[createSalesTransactionWithDetails] price list fetch failed, using default: $e');
     }
 
-    if (customerDetails != null) request.addAll(customerDetails);
+    // final userData = await fetchUserBranch(context);
+    // final String? branch = userData?['branch'];
+    // final String? defaultWarehouse = userData?['default_warehouse'];
 
-    final taxTemplate = await fetchDefaultSalesTaxTemplate(company);
-    if (taxTemplate != null) request["taxes_and_charges"] = taxTemplate;
+    // 🆕 Prefer the caller-supplied branch (user-selected or pre-fetched on the
+    // screen); only hit fetchUserBranch as a fallback if none was passed in.
+    String? resolvedBranch = branch;
+    String? defaultWarehouse;
+    if (resolvedBranch == null || resolvedBranch.isEmpty) {
+      final userData = await fetchUserBranch(context);
+      resolvedBranch = userData?['branch'];
+      defaultWarehouse = userData?['default_warehouse'];
+    }
+
+    final Map<String, dynamic> request = {
+      "doctype": doctype,
+      "customer": customerName,
+      "company": company,
+      "currency": "INR",
+      "price_list": priceList,
+      "items": items,
+      if (deliveryDate != null && deliveryDate.isNotEmpty) "delivery_date": deliveryDate,
+      if (dueDate != null && dueDate.isNotEmpty) "due_date": dueDate,
+      if (postingDate != null && postingDate.isNotEmpty) "posting_date": postingDate,
+      if (transactionDate != null && transactionDate.isNotEmpty) "transaction_date": transactionDate,
+      if (validTill != null && validTill.isNotEmpty) "valid_till": validTill,
+      if (doctype == 'Sales Invoice') "set_posting_time": 1,
+      if (branch != null && branch.isNotEmpty) "branch": branch,
+      if (setWarehouse != null && setWarehouse.isNotEmpty)
+        "set_warehouse": setWarehouse
+      else if (defaultWarehouse != null && defaultWarehouse.isNotEmpty)
+        "set_warehouse": defaultWarehouse,
+      "apply_discount_on": applyDiscountOn,
+      if (additionalDiscountPercentage > 0) "additional_discount_percentage": additionalDiscountPercentage,
+      if (discountAmount > 0) "discount_amount": discountAmount,
+      if (salesTeam != null && salesTeam.isNotEmpty) "sales_team": salesTeam, // 👈 new
+
+    };
+
+    debugPrint('┌─ [createSalesTransactionWithDetails] REQUEST ($doctype) ──────────────');
+    debugPrint('│ body : $request');
+    debugPrint('└──────────────────────────────────────────────────────────');
 
     try {
       final cookies = await _sharedPrefService.getCookies();
@@ -11770,19 +11962,35 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
         ),
       );
 
+      debugPrint('┌─ [createSalesTransactionWithDetails] RESPONSE ($doctype) ─────────────');
+      debugPrint('│ status : ${response.statusCode}');
+      debugPrint('│ data   : ${response.data}');
+      debugPrint('└─────────────────────────────────────────────────────────');
+
       if (response.statusCode == 200) {
-        return SalesOrderResponse.fromJson(response.data);
+        final message = response.data?['message'];
+        if (message == null) {
+          throw Exception('Empty response from server');
+        }
+        if (message['success'] != true) {
+          throw Exception(message['message']?.toString() ?? 'Failed to create $doctype');
+        }
+        return message; // 👈 return raw message; caller wraps into the right model
       }
 
       final data = response.data;
       if (data is Map && data.containsKey('exception')) {
         final raw = data['exception'];
-        throw Exception(raw.replaceAll(RegExp(r'<[^>]*>'), ''));
+        throw Exception(raw.toString().replaceAll(RegExp(r'<[^>]*>'), ''));
       }
 
-      throw Exception('Failed to create Sales Order');
-    } catch (e) {
-      rethrow;
+      throw Exception('Failed to create $doctype');
+    } on DioException catch (e) {
+      debugPrint('┌─ [createSalesTransactionWithDetails] DIO ERROR ($doctype) ────────────');
+      debugPrint('│ message : ${e.message}');
+      debugPrint('│ response: ${e.response?.data}');
+      debugPrint('└─────────────────────────────────────────────────────────');
+      throw Exception('Failed to create $doctype due to network error');
     }
   }
 
@@ -11794,6 +12002,8 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
       List items,
       BuildContext context, {
         Map<String, dynamic>? customerDetails,
+        String? branch,                              // 🆕
+
         String applyDiscountOn = 'Net Total',       // 👇 new
         double additionalDiscountPercentage = 0.0,    // 👇 new
         double discountAmount = 0.0,                  // 👇 new
@@ -11806,6 +12016,8 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
       final request = {
         if (setWarehouse != null && setWarehouse.isNotEmpty)
           "set_warehouse": setWarehouse,
+        if (branch != null && branch.isNotEmpty) "branch": branch,   // 🆕
+
         "delivery_date": deliveryDate,
         "items": items,
         // 👇 Include discount fields in update payload
@@ -11854,41 +12066,6 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
     }
   }
 
-  // Future<bool> submitSalesOrder(String salesOrderName) async {
-  //   final url = '/resource/Sales Order/$salesOrderName';
-  //   final cookies = await _sharedPrefService.getCookies();
-  //
-  //   try {
-  //     final response = await _dio.put(
-  //       url,
-  //       data: {
-  //         "data": {
-  //           "docstatus": 1   // ✅ KEY FIELD
-  //         }
-  //       },
-  //       options: Options(
-  //         headers: {
-  //           'Content-Type': 'application/json',
-  //           'Cookie': cookies,
-  //         },
-  //         validateStatus: (status) => status! < 500,
-  //       ),
-  //     );
-  //
-  //     debugPrint("📤 SALES ORDER SUBMIT RESPONSE: ${response.data}");
-  //
-  //     if (response.statusCode == 200) {
-  //       debugPrint("✅ Sales Order submitted successfully");
-  //       return true;
-  //     } else {
-  //       debugPrint("❌ Failed to submit Sales Order: ${response.data}");
-  //       return false;
-  //     }
-  //   } catch (e) {
-  //     debugPrint("❌ Error submitting Sales Order: $e");
-  //     return false;
-  //   }
-  // }
   Future<bool> submitSalesOrder(String salesOrderName) async {
     final url = '/resource/Sales Order/$salesOrderName';
     final cookies = await _sharedPrefService.getCookies();
@@ -12018,54 +12195,7 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
       throw Exception("Error fetching print formats");
     }
   }
-  // Future<void> downloadSalesOrderPdf(
-  //     String salesOrderName,
-  //     String format,
-  //     BuildContext context,
-  //     ) async {
-  //   try {
-  //     final cookies = await _sharedPrefService.getCookies();
-  //
-  //     final url =
-  //         '/method/frappe.utils.print_format.download_pdf'
-  //         '?doctype=Sales Order'
-  //         '&name=$salesOrderName'
-  //         '&format=$format';
-  //
-  //     final response = await _dio.get(
-  //       url,
-  //       options: Options(
-  //         responseType: ResponseType.bytes,
-  //         headers: {
-  //           'Cookie': cookies,
-  //         },
-  //       ),
-  //     );
-  //
-  //     if (response.statusCode == 200) {
-  //       final bytes = response.data;
-  //
-  //       final dir = await getApplicationDocumentsDirectory();
-  //       final filePath = '${dir.path}/$salesOrderName-$format.pdf';
-  //       final file = File(filePath);
-  //
-  //       await file.writeAsBytes(bytes);
-  //
-  //       await OpenFilex.open(filePath);
-  //
-  //       ScaffoldMessenger.of(context).showSnackBar(
-  //         SnackBar(content: Text("Opened $format")),
-  //       );
-  //     } else {
-  //       throw Exception("Download failed");
-  //     }
-  //   } catch (e) {
-  //     debugPrint("Error: $e");
-  //     ScaffoldMessenger.of(context).showSnackBar(
-  //       const SnackBar(content: Text("Failed to open PDF")),
-  //     );
-  //   }
-  // }
+
   Future<String?> downloadSalesOrderPdf(
       String salesOrderName,
       String format,
@@ -12168,63 +12298,7 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
   }
 
   //S Ord
-  
-  // Future<Map<String, dynamic>> fetchCustomerDetails(
-  //     BuildContext context,
-  //     String customerName,
-  //     ) async {
-  //   try {
-  //     // Get company name from SharedPreferences
-  //     final company = await _sharedPrefService.getCompany();
-  //
-  //     if (company == null || company.isEmpty) {
-  //       throw Exception("Company not found in SharedPreferences");
-  //     }
-  //
-  //     final url =
-  //         '/method/erpnext.accounts.party.get_party_details?company=${Uri.encodeComponent(company)}&party=$customerName&doctype=Sales Order';
-  //
-  //     print("Fetching customer details with URL: $url");
-  //
-  //     final cookies = await _sharedPrefService.getCookies();
-  //
-  //     // Debugging output
-  //     debugPrint('Requesting data from URL: ${baseUrl + url}');
-  //
-  //     // Sending POST request using Dio
-  //     final response = await _dio.post(
-  //       url,
-  //       options: Options(
-  //         headers: {
-  //           'Content-Type': 'application/json',
-  //           'Cookie': cookies,
-  //         },
-  //         validateStatus: (status) {
-  //           return status! < 500; // Accepts status less than 500
-  //         },
-  //       ),
-  //     );
-  //
-  //     debugPrint('Response status: ${response.statusCode}');
-  //     debugPrint('Response data: ${response.data}');
-  //
-  //     if (response.statusCode == 200) {
-  //       return response.data;
-  //     } else {
-  //       apiErrorHandler.handleHttpError(context, response);
-  //       throw Exception('Failed to fetch customer details');
-  //     }
-  //   } on DioException catch (e) {
-  //     debugPrint('DioException: ${e.message}');
-  //     if (e.response != null) {
-  //       debugPrint('Response data: ${e.response?.data}');
-  //     }
-  //     throw Exception('Failed to fetch customer details due to DioException');
-  //   } catch (e) {
-  //     debugPrint('Exception: $e');
-  //     throw Exception('Failed to fetch customer details');
-  //   }
-  // }
+
   Future<Map<String, dynamic>> fetchCustomerDetails(
       BuildContext context,
       String customerName,
@@ -12433,7 +12507,63 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
 
 
   //S Ord
+  Future<Map<String, List<String>>> fetchSalesTeamForOrders(
+      List<String> orderNames) async {
+    if (orderNames.isEmpty) return {};
 
+    try {
+      final cookies = await _sharedPrefService.getCookies();
+      final Map<String, List<String>> result = {};
+
+      // ✅ Fetch each order's sales_team in parallel
+      final futures = orderNames.map((name) async {
+        try {
+          final response = await _dio.get(
+            '/resource/Sales Order/$name',
+            queryParameters: {
+              'fields': jsonEncode(["name", "sales_team"]),
+            },
+            options: Options(
+              headers: {
+                'Content-Type': 'application/json',
+                'Cookie': cookies,
+              },
+              validateStatus: (status) => status! < 500,
+            ),
+          );
+
+          if (response.statusCode == 200) {
+            final data = response.data['data'];
+            final rawTeam = data['sales_team'] as List<dynamic>? ?? [];
+            final seen = <String>{};
+            final persons = rawTeam
+                .map((e) => e['sales_person']?.toString() ?? '')
+                .where((s) => s.isNotEmpty && seen.add(s))
+                .toList();
+
+            debugPrint('👥 $name — sales_team: $persons');
+            return MapEntry(name, persons);
+          }
+        } catch (e) {
+          debugPrint('❌ fetchSalesTeam for $name error: $e');
+        }
+        return MapEntry(name, <String>[]);
+      });
+
+      final entries = await Future.wait(futures);
+      for (final entry in entries) {
+        if (entry.value.isNotEmpty) {
+          result[entry.key] = entry.value;
+        }
+      }
+
+      debugPrint('✅ salesTeamMap: $result');
+      return result;
+    } catch (e) {
+      debugPrint('❌ fetchSalesTeamForOrders error: $e');
+      return {};
+    }
+  }
   Future<GetSalesOrderResponse?> getSalesOrder(
       context,
       int limitStart,
@@ -12528,14 +12658,13 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
         String? customerName,
         String? itemSearch,
         String? status,
+        required int limitStart,
+        required int pageLength,
       }) async {
     final filterBySalesPerson =
     await _sharedPrefService.getCustomerFilterBySalesPerson();
 
     // ✅ Build filters as actual List objects, not raw strings
-    // List<List<dynamic>> filters = [
-    //   ["Sales Order", "status", "!=", "Cancelled"],
-    // ];
     List<List<dynamic>> filters = [];
 
     // ✅ If a specific status is selected, filter by it;
@@ -12570,86 +12699,6 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
     if (customerName != null && customerName.isNotEmpty) {
       filters.add(["Sales Order", "customer_name", "like", "%$customerName%"]);
     }
-    // if (itemCode != null && itemCode.isNotEmpty) {
-    //   filters.add([
-    //     "Sales Order Item",
-    //     "item_code",
-    //     "like",
-    //     "%$itemCode%"
-    //   ]);
-    // }
-    //
-    // if (itemName != null && itemName.isNotEmpty) {
-    //   filters.add([
-    //     "Sales Order Item",
-    //     "item_name",
-    //     "like",
-    //     "%$itemName%"
-    //   ]);
-    // }
-    //   if (itemSearch != null && itemSearch.isNotEmpty) {
-    //     filters.add([
-    //       "Sales Order Item",
-    //       "item_code",
-    //       "like",
-    //       "%$itemSearch%"
-    //     ]);
-    //   }
-    //   // ✅ Use jsonEncode to serialize properly
-    //   final filtersJson = jsonEncode(filters);
-    //   final fieldsJson = jsonEncode([
-    //     "name", "customer_name", "customer", "delivery_date",
-    //     "creation", "grand_total", "rounded_total", "status", "transaction_date"
-    //   ]);
-    //
-    //   try {
-    //     final cookies = await _sharedPrefService.getCookies();
-    //
-    //     final response = await _dio.get(
-    //       '/resource/Sales Order',
-    //       queryParameters: {
-    //         'fields': fieldsJson,
-    //         'filters': filtersJson,
-    //         'order_by': 'transaction_date desc',
-    //       },
-    //       options: Options(
-    //         headers: {
-    //           'Content-Type': 'application/json',
-    //           'Cookie': cookies,
-    //         },
-    //         validateStatus: (status) => status! < 500,
-    //       ),
-    //     );
-    //
-    //     if (response.statusCode == 200) {
-    //       final salesOrderResponse =
-    //       GetSalesOrderResponse.fromJson(response.data);
-    //
-    //       if (salesOrderResponse.data != null) {
-    //         final Map<String, dynamic> uniqueOrders = {};
-    //
-    //         for (final order in salesOrderResponse.data!) {
-    //           if (order.name != null) {
-    //             uniqueOrders.putIfAbsent(order.name!, () => order);
-    //           }
-    //         }
-    //
-    //         salesOrderResponse.data =
-    //             uniqueOrders.values.toList().cast();
-    //       }
-    //
-    //       return salesOrderResponse;
-    //     }
-    //     else {
-    //       apiErrorHandler.handleHttpError(context, response);
-    //     }
-    //   } catch (e) {
-    //     debugPrint("SalesOrder Filter Error: $e");
-    //     throw Exception("Failed to fetch Sales Orders");
-    //   }
-    //
-    //   return null;
-    // }
     if (itemSearch != null && itemSearch.isNotEmpty) {
 // ✅ Two separate requests for OR logic across item_code / item_name
       final filtersForItemCode = List<List<dynamic>>.from(filters)
@@ -12681,6 +12730,8 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
               'fields': fieldsJson,
               'filters': jsonEncode(filtersForItemCode),
               'order_by': 'transaction_date desc',
+              'limit_start': limitStart,
+              'limit_page_length': pageLength,
             },
             options: options,
           ),
@@ -12736,6 +12787,8 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
           'fields': fieldsJson,
           'filters': filtersJson,
           'order_by': 'transaction_date desc',
+          'limit_start': limitStart,
+          'limit_page_length': pageLength,
         },
         options: Options(
           headers: {
@@ -12771,8 +12824,188 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
 
     return null;
   }
-//S ordr
+  Future<int> getSalesOrdersCount({
+    required BuildContext context,
+    String? startDate,
+    String? endDate,
+    String? salesId,
+    String? customerId,
+    String? customerName,
+    String? itemSearch,
+    String? status,
+  }) async {
+    final filterBySalesPerson =
+    await _sharedPrefService.getCustomerFilterBySalesPerson();
 
+    List<List<dynamic>> filters = [];
+
+    if (status != null && status.isNotEmpty) {
+      filters.add(["Sales Order", "status", "=", status]);
+    } else {
+      filters.add(["Sales Order", "status", "!=", "Cancelled"]);
+    }
+
+    if (filterBySalesPerson) {
+      final salesPerson = await resolveLoggedInSalesPerson();
+      if (salesPerson != null) {
+        filters.add(["Sales Team", "sales_person", "=", salesPerson]);
+      }
+    }
+
+    if (startDate != null && startDate.isNotEmpty &&
+        endDate != null && endDate.isNotEmpty) {
+      filters.add(["Sales Order", "delivery_date", ">=", startDate]);
+      filters.add(["Sales Order", "delivery_date", "<=", endDate]);
+    }
+
+    if (salesId != null && salesId.isNotEmpty) {
+      filters.add(["Sales Order", "name", "like", "%$salesId%"]);
+    }
+
+    if (customerId != null && customerId.isNotEmpty) {
+      filters.add(["Sales Order", "customer", "like", "%$customerId%"]);
+    }
+
+    if (customerName != null && customerName.isNotEmpty) {
+      filters.add(["Sales Order", "customer_name", "like", "%$customerName%"]);
+    }
+
+    // Note: for itemSearch (OR logic across item_code/item_name), get_count
+    // can't OR two fields in one call — see note below.
+    if (itemSearch != null && itemSearch.isNotEmpty) {
+      final filtersForItemCode = List<List<dynamic>>.from(filters)
+        ..add(["Sales Order Item", "item_code", "like", "%$itemSearch%"]);
+      final filtersForItemName = List<List<dynamic>>.from(filters)
+        ..add(["Sales Order Item", "item_name", "like", "%$itemSearch%"]);
+
+      try {
+        final cookies = await _sharedPrefService.getCookies();
+        final options = Options(
+          headers: {'Content-Type': 'application/json', 'Cookie': cookies},
+          validateStatus: (status) => status! < 500,
+        );
+
+        final responses = await Future.wait([
+          _dio.get('/method/frappe.client.get_count', queryParameters: {
+            'doctype': 'Sales Order',
+            'filters': jsonEncode(filtersForItemCode),
+          }, options: options),
+          _dio.get('/method/frappe.client.get_count', queryParameters: {
+            'doctype': 'Sales Order',
+            'filters': jsonEncode(filtersForItemName),
+          }, options: options),
+        ]);
+
+        // ⚠️ Can't dedupe distinct order names via get_count (no result rows).
+        // Approximate as max of the two counts to avoid over-reporting.
+        final c1 = responses[0].data['message'] ?? 0;
+        final c2 = responses[1].data['message'] ?? 0;
+        return (c1 > c2 ? c1 : c2) as int;
+      } catch (e) {
+        debugPrint("getSalesOrdersCount item-search error: $e");
+        return 0;
+      }
+    }
+
+    try {
+      final cookies = await _sharedPrefService.getCookies();
+      final response = await _dio.get(
+        '/method/frappe.client.get_count',
+        queryParameters: {
+          'doctype': 'Sales Order',
+          'filters': jsonEncode(filters),
+        },
+        options: Options(
+          headers: {'Content-Type': 'application/json', 'Cookie': cookies},
+          validateStatus: (status) => status! < 500,
+        ),
+      );
+
+      if (response.statusCode == 200) {
+        return (response.data['message'] ?? 0) as int;
+      } else {
+        apiErrorHandler.handleHttpError(context, response);
+      }
+    } catch (e) {
+      debugPrint("getSalesOrdersCount Error: $e");
+    }
+    return 0;
+  }
+//S ordr
+// order punching
+
+  Future<List<Map<String, dynamic>>> getTemplateItems(String query) async {
+    try {
+      final cookies = await _sharedPrefService.getCookies();
+      final params = <String, dynamic>{
+        'fields': jsonEncode(['name', 'item_name']),
+        'filters': jsonEncode([
+          ['Item', 'has_variants', '=', 1],
+          ['Item', 'disabled', '=', 0],
+        ]),
+        'limit_page_length': 30,
+      };
+      if (query.trim().isNotEmpty) {
+        params['or_filters'] = jsonEncode([
+          ['Item', 'name', 'like', '%${query.trim()}%'],
+          ['Item', 'item_name', 'like', '%${query.trim()}%'],
+        ]);
+      }
+      final res = await _dio.get(
+        '/resource/Item',
+        queryParameters: params,
+        options: Options(headers: {'Cookie': cookies}),
+      );
+      final data = res.data?['data'] as List? ?? [];
+      return data.cast<Map<String, dynamic>>();
+    } catch (e) {
+      debugPrint('Error getTemplateItems: $e');
+      return [];
+    }
+  }
+
+  Future<Map<String, dynamic>?> getItemMatrixData(String templateItem) async {
+    try {
+      final cookies = await _sharedPrefService.getCookies();
+      final res = await _dio.get(
+        '/method/tq_variant_matrix.api.get_item_matrix_data',
+        queryParameters: {'template_item': templateItem},
+        options: Options(headers: {'Cookie': cookies}),
+      );
+      return res.data?['message'] as Map<String, dynamic>?;
+    } catch (e) {
+      debugPrint('Error getItemMatrixData: $e');
+      return null;
+    }
+  }
+  /// itemCode -> template name (variant_of). Non-variants are omitted.
+  Future<Map<String, String>> getVariantParents(List<String> itemCodes) async {
+    if (itemCodes.isEmpty) return {};
+    try {
+      final cookies = await _sharedPrefService.getCookies();
+      final res = await _dio.get(
+        '/resource/Item',
+        queryParameters: {
+          'fields': jsonEncode(['name', 'variant_of']),
+          'filters': jsonEncode([
+            ['Item', 'name', 'in', itemCodes],
+          ]),
+          'limit_page_length': 1000,
+        },
+        options: Options(headers: {'Cookie': cookies}),
+      );
+      final data = (res.data?['data'] as List? ?? []).cast<Map<String, dynamic>>();
+      return {
+        for (final d in data)
+          if ((d['variant_of'] ?? '').toString().isNotEmpty)
+            d['name'].toString(): d['variant_of'].toString(),
+      };
+    } catch (e) {
+      debugPrint('Error getVariantParents: $e');
+      return {};
+    }
+  }
+// order punching
   // Sales Quotation
 
   Future<GetQuotationResponse?> getQuotationList(
@@ -12785,8 +13018,8 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
 
       Future<Response> fetchQuotation(bool includeTitle) {
         final fields = includeTitle
-            ? '["name","title","transaction_date","valid_till","status"]'
-            : '["name","transaction_date","valid_till","status"]';
+            ? '["name","title","transaction_date","valid_till","status","company"]'
+            : '["name","transaction_date","valid_till","status","company"]';
 
         final url =
             '/resource/Quotation'
@@ -13219,44 +13452,7 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
       return false;
     }
   }
-  // Future<GetQuotationResponse?> getQuotationDateFilter(
-  //     BuildContext context,
-  //     String startDate,
-  //     String endDate,
-  //     ) async {
-  //   final url =
-  //       '/resource/Quotation?fields=["name","title","transaction_date","valid_till","status"]'
-  //       '&filters=[["transaction_date", ">=", "$startDate"], ["transaction_date", "<=", "$endDate"]]'
-  //       '&order_by=transaction_date desc';
-  //
-  //   try {
-  //     final cookies = await _sharedPrefService.getCookies();
-  //     final response = await _dio.get(
-  //       url,
-  //       options: Options(
-  //         headers: {
-  //           'Content-Type': 'application/json',
-  //           'Cookie': cookies,
-  //         },
-  //         validateStatus: (status) => status! < 500,
-  //       ),
-  //     );
-  //
-  //     debugPrint('Quotation Date Filter Response: ${response.data}');
-  //     if (response.statusCode == 200) {
-  //       return GetQuotationResponse.fromJson(response.data);
-  //     } else {
-  //       apiErrorHandler.handleHttpError(context, response);
-  //       return null;
-  //     }
-  //   } on DioException catch (e) {
-  //     debugPrint('DioException: ${e.message}');
-  //     throw Exception('Failed to fetch quotation data');
-  //   } catch (e) {
-  //     debugPrint('Exception: $e');
-  //     throw Exception('Failed to fetch quotation data');
-  //   }
-  // }
+
   Future<GetQuotationResponse?> getQuotationDateFilter(
       BuildContext context,
       String startDate,
@@ -13267,8 +13463,8 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
 
       Future<Response> fetchQuotation(bool includeTitle) {
         final fields = includeTitle
-            ? '["name","title","transaction_date","valid_till","status"]'
-            : '["name","transaction_date","valid_till","status"]';
+            ? '["name","title","transaction_date","valid_till","status","company"]'
+            : '["name","transaction_date","valid_till","status","company"]';
 
         final url =
             '/resource/Quotation'
@@ -13309,71 +13505,6 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
     }
   }
 
-  // Future<GetQuotationResponse?> getSearchQuotation(
-  //     BuildContext context,
-  //     String quotationName,
-  //     String partyName,
-  //     ) async {
-  //   try {
-  //     final cookies = await _sharedPrefService.getCookies();
-  //
-  //     List<List<String>> filters = [];
-  //
-  //     if (quotationName.isNotEmpty) {
-  //       filters.add(["name", "like", "%$quotationName%"]);
-  //     }
-  //
-  //     if (partyName.isNotEmpty) {
-  //       filters.add(["party_name", "like", "%$partyName%"]);
-  //     }
-  //
-  //     if (filters.isEmpty) {
-  //       throw Exception(
-  //           "Please enter at least one search field.");
-  //     }
-  //
-  //     Future<Response> fetchQuotation(bool includeTitle) {
-  //       final fields = includeTitle
-  //           ? '["name","title","transaction_date","valid_till","status","party_name"]'
-  //           : '["name","transaction_date","valid_till","status","party_name"]';
-  //
-  //       return _dio.get(
-  //         '/resource/Quotation',
-  //         queryParameters: {
-  //           "fields": fields,
-  //           "filters": jsonEncode(filters),
-  //           "order_by": "transaction_date desc"
-  //         },
-  //         options: Options(
-  //           headers: {
-  //             'Content-Type': 'application/json',
-  //             'Cookie': cookies,
-  //           },
-  //           validateStatus: (status) => status! < 500,
-  //         ),
-  //       );
-  //     }
-  //
-  //     Response response = await fetchQuotation(true);
-  //
-  //     if (response.data.toString().contains(
-  //         'Field not permitted in query: title')) {
-  //       debugPrint('Retry search without title...');
-  //       response = await fetchQuotation(false);
-  //     }
-  //
-  //     if (response.statusCode == 200) {
-  //       return GetQuotationResponse.fromJson(response.data);
-  //     }
-  //
-  //     apiErrorHandler.handleHttpError(context, response);
-  //     return null;
-  //   } catch (e) {
-  //     debugPrint('Exception: $e');
-  //     throw Exception(
-  //         'Failed to fetch quotation search results');
-  //   }
-  // }
   Future<GetQuotationResponse?> getSearchQuotation(
       BuildContext context, {
         String? quotationName,
@@ -13402,8 +13533,8 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
 
       Future<Response> fetchQuotation(List<List<dynamic>> filterList, bool includeTitle) {
         final fields = includeTitle
-            ? '["name","title","transaction_date","valid_till","status","party_name"]'
-            : '["name","transaction_date","valid_till","status","party_name"]';
+            ? '["name","title","transaction_date","valid_till","status","party_name","company"]'
+            : '["name","transaction_date","valid_till","status","party_name","company"]';
 
         return _dio.get(
           '/resource/Quotation',
@@ -13464,14 +13595,6 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
           data: uniqueQuotations.values.toList().cast(),
         );
       }
-
-      // // ✅ Standard path — at least one field required, matching your original behavior
-      // if (filters.length == 1 &&
-      //     (quotationName == null || quotationName.isEmpty) &&
-      //     (partyName == null || partyName.isEmpty) &&
-      //     (status == null || status.isEmpty)) {
-      //   throw Exception("Please enter at least one search field.");
-      // }
 
       return await runQuery(filters);
 
@@ -13758,7 +13881,94 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
       throw Exception('Failed to fetch  data');
     }
   }
+// SettingScreen
+  Future<bool> postExecutiveTrackerLocation({
+    required String salesPerson,
+    required double latitude,
+    required double longitude,
+    required String dateTime,
+  }) async {
+    final cookies = await _sharedPrefService.getCookies();
 
+    final body = {
+      "data": {
+        "sales_person": salesPerson,
+        "latitude": latitude,
+        "longitude": longitude,
+        "date_time": dateTime,
+      }
+    };
+
+    try {
+      final response = await _dio.post(
+        "/resource/Executive Tracker",
+        data: body,
+        options: Options(
+          headers: {
+            'Content-Type': 'application/json',
+            'Cookie': cookies,
+          },
+          validateStatus: (status) => status != null && status < 500,
+        ),
+      );
+
+      debugPrint("ExecutiveTracker Status: ${response.statusCode}");
+      return response.statusCode == 200;
+    } catch (e) {
+      debugPrint("postExecutiveTrackerLocation Error: $e");
+      return false;
+    }
+  }
+  // /// true = mandatory, false = optional, null = couldn't determine (network/error)
+  // Future<bool?> fetchExecutiveTrackerMandatory() async {
+  //   final cookies = await _sharedPrefService.getCookies();
+  //   try {
+  //     final response = await _dio.get(
+  //       "/method/frappe.client.get_single_value",
+  //       queryParameters: {
+  //         "doctype": "TQ ERPHRHR Settings",
+  //         "field": "executive_tracker_on",
+  //       },
+  //       options: Options(
+  //         headers: {'Cookie': cookies},
+  //         validateStatus: (s) => s != null && s < 500,
+  //       ),
+  //     );
+  //
+  //     if (response.statusCode == 200) {
+  //       final msg = response.data['message'];
+  //       return msg == 1 || msg == true || msg == '1';
+  //     }
+  //     return null;
+  //   } catch (e) {
+  //     debugPrint("fetchExecutiveTrackerMandatory Error: $e");
+  //     return null;
+  //   }
+  // }
+  /// Returns null if it couldn't be determined (network/permission error).
+  Future<TrackerPolicy?> fetchTrackerPolicy() async {
+    final cookies = await _sharedPrefService.getCookies();
+    try {
+      final response = await _dio.get(
+        "/resource/TQ ERPHRHR Settings/TQ ERPHRHR Settings",
+        options: Options(
+          headers: {'Cookie': cookies},
+          validateStatus: (s) => s != null && s < 500,
+        ),
+      );
+
+      if (response.statusCode == 200) {
+        final data = response.data['data'] as Map<String, dynamic>;
+        return TrackerPolicy.fromErp(data); // times ignored unless executive_tracker_on == 1
+      }
+      debugPrint("fetchTrackerPolicy status: ${response.statusCode}");
+      return null;
+    } catch (e) {
+      debugPrint("fetchTrackerPolicy Error: $e");
+      return null;
+    }
+  }
+//   SettingScreen
   Future<GetSalesOrderResponse?> getSearchCustomerNameSales(
     context,
     String customerName,

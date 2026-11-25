@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:sales_ordering_app/provider/provider.dart';
+import 'package:mobibiz/provider/provider.dart';
 import 'package:intl/intl.dart';
-import 'package:sales_ordering_app/view/material_request/MaterialRequestScreen.dart';
+import 'package:mobibiz/view/material_request/MaterialRequestScreen.dart';
 
 final List<Color> cardColors = [
   Color.fromARGB(255, 205, 227, 225),

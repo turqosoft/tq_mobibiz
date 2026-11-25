@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_html/flutter_html.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import 'package:sales_ordering_app/provider/provider.dart';
+import 'package:mobibiz/provider/provider.dart';
 import 'package:html/parser.dart' as html_parser;
-import 'package:sales_ordering_app/utils/common/common_widgets.dart';
+import 'package:mobibiz/utils/common/common_widgets.dart';
 import 'package:table_calendar/table_calendar.dart';
 
 import '../../utils/app_colors.dart';

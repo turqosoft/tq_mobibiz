@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../model/customer_list_model.dart';
 import '../../../provider/provider.dart';
 import '../../../utils/app_colors.dart';
@@ -15,7 +15,7 @@ import 'CheckinScreen.dart';
 import 'ReportScreen.dart';
 import 'package:intl/intl.dart';
 import 'package:image_picker/image_picker.dart';
-
+import 'package:flutter/services.dart';
 
 class ExecutiveTrackerScreen extends StatefulWidget {
   // const ExpenseTrackerScreen({super.key});
@@ -32,6 +32,8 @@ class ExecutiveTrackerScreen extends StatefulWidget {
 }
 
 class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
+  final GlobalKey<ReportScreenState> _reportScreenKey = GlobalKey<ReportScreenState>();
+
   int _currentIndex = 2;
 
   // List<Map<String, TextEditingController>> expenseRows = [];
@@ -39,7 +41,7 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
 
   String? eemName;
   DateTime? eemDate;
-
+  bool _isEEMPopupOpen = false;
   bool _canSave = false;    // Show Save button
   bool _canSubmit = false; // Show Submit button
 
@@ -55,7 +57,8 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
   final List<Widget> pages = [];
   String? _vehicleType;
   List<TextEditingController> distanceControllers = [];
-
+  double? _actualEndDistance;
+  String? _endNarration;
   double? _startOdometer;
   double? _endOdometer;
   int _activeTab = 0;
@@ -100,6 +103,14 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
 
               final endRaw =
                   eem["end_odometerkm"]?.toString() ?? "";
+              final actualEnd =
+                  eem["actual_end_distance"]?.toString() ?? "";
+              _actualEndDistance =
+              actualEnd.isNotEmpty ? double.tryParse(actualEnd) : null;
+
+              _endNarration = eem["end_narration"]?.toString().isEmpty == true
+                  ? null
+                  : eem["end_narration"]?.toString();
               final endParsed =
               endRaw.isNotEmpty ? double.tryParse(endRaw) : null;
               _endOdometer =
@@ -136,9 +147,11 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
         }
       }
     });
-
+    // ── Show unsubmitted EEMs popup once per day ────────
+    _showUnsubmittedEEMsPopupIfNeeded();
     pages.addAll([
-      _wrapSwipe(ReportScreen(), 0),
+      // _wrapSwipe(ReportScreen(), 0),
+      _wrapSwipe(ReportScreen(key: _reportScreenKey), 0),
       _wrapSwipe(CheckinScreen(), 1),
       const SizedBox(),
     ]);
@@ -166,6 +179,14 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
 
     /// ── Restore odometer ─────────────────────────────────
     final startRaw = eem["start_odometerkm"]?.toString() ?? "";
+    final actualEnd =
+        eem["actual_end_distance"]?.toString() ?? "";
+    _actualEndDistance =
+    actualEnd.isNotEmpty ? double.tryParse(actualEnd) : null;
+
+    _endNarration = eem["end_narration"]?.toString().isEmpty == true
+        ? null
+        : eem["end_narration"]?.toString();
     final startParsed =
     startRaw.isNotEmpty ? double.tryParse(startRaw) : null;
     _startOdometer =
@@ -291,8 +312,9 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
       expenseRows.removeAt(index);
     });
   }
-  Future<double?> _showOdometerInputDialog({
-    required String title,
+
+  // ── Start odometer dialog (unchanged return type) ─────────────────────
+  Future<double?> _showStartOdometerDialog({
     required String hint,
     double? initialValue,
   }) async {
@@ -310,11 +332,9 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
           children: [
             Icon(Icons.speed, color: AppColors.primaryColor),
             const SizedBox(width: 8),
-            Text(
-              title,
-              style: const TextStyle(
-                  fontSize: 16, fontWeight: FontWeight.bold),
-            ),
+            const Text("Start Odometer",
+                style:
+                TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           ],
         ),
         content: TextField(
@@ -335,8 +355,7 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
                 color: Colors.grey.shade500, size: 18),
             suffixText: "km",
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
+                borderRadius: BorderRadius.circular(10)),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
               borderSide: BorderSide(color: AppColors.primaryColor),
@@ -361,14 +380,1157 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
                   horizontal: 20, vertical: 10),
             ),
             onPressed: () {
-              final value =
-              double.tryParse(controller.text.trim());
+              final value = double.tryParse(controller.text.trim());
               if (value == null) {
                 Fluttertoast.showToast(
                     msg: "Please enter a valid odometer reading.");
                 return;
               }
               Navigator.pop(ctx, value);
+            },
+            child: const Text("Confirm",
+                style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+  }
+//   Future<void> _showUnsubmittedEEMsPopupIfNeeded() async {
+//     final prefs = await SharedPreferences.getInstance();
+//     final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+//     final lastShown = prefs.getString('unsubmitted_eem_popup_date');
+//
+//     if (lastShown == today) return;
+//
+//     final provider =
+//     Provider.of<SalesOrderProvider>(context, listen: false);
+//     final unsubmitted = await provider.fetchUnsubmittedEEMs();
+//
+//     if (unsubmitted.isEmpty) return;
+//     if (!mounted) return;
+//
+//     await prefs.setString('unsubmitted_eem_popup_date', today);
+//
+//     // ── Mutable list for StatefulBuilder ─────────────────
+//     final List<Map<String, dynamic>> pendingList =
+//     List.from(unsubmitted);
+//     final Set<String> submittingSet = {};
+//
+//     await showDialog(
+//       context: context,
+//       barrierDismissible: true,
+//       builder: (ctx) => StatefulBuilder(
+//         builder: (ctx, setDialogState) {
+//           return AlertDialog(
+//             shape: RoundedRectangleBorder(
+//                 borderRadius: BorderRadius.circular(16)),
+//             title: Row(
+//               children: [
+//                 Icon(Icons.warning_amber_rounded,
+//                     color: Colors.orange.shade600, size: 22),
+//                 const SizedBox(width: 8),
+//                 Expanded(
+//                   child: Text(
+//                     "Pending Submissions (${pendingList.length})",
+//                     style: const TextStyle(
+//                         fontSize: 16, fontWeight: FontWeight.bold),
+//                   ),
+//                 ),
+//               ],
+//             ),
+//             content: SizedBox(
+//               width: double.maxFinite,
+//               child: Column(
+//                 mainAxisSize: MainAxisSize.min,
+//                 crossAxisAlignment: CrossAxisAlignment.start,
+//                 children: [
+//                   Text(
+//                     "Submit your pending expense reports.",
+//                     style: TextStyle(
+//                         fontSize: 13, color: Colors.grey.shade700),
+//                   ),
+//                   const SizedBox(height: 12),
+//
+//                   if (pendingList.isEmpty)
+//                     Center(
+//                       child: Column(
+//                         children: [
+//                           Icon(Icons.check_circle_outline,
+//                               size: 40, color: Colors.green.shade400),
+//                           const SizedBox(height: 8),
+//                           const Text(
+//                             "All reports submitted!",
+//                             style: TextStyle(
+//                                 fontSize: 13, color: Colors.grey),
+//                           ),
+//                         ],
+//                       ),
+//                     )
+//                   else
+//                     ConstrainedBox(
+//                       constraints: BoxConstraints(
+//                         maxHeight:
+//                         MediaQuery.of(context).size.height * 0.4,
+//                       ),
+//                       child: ListView.separated(
+//                         shrinkWrap: true,
+//                         itemCount: pendingList.length,
+//                         separatorBuilder: (_, __) =>
+//                             Divider(height: 1, color: Colors.grey.shade200),
+//                         itemBuilder: (_, i) {
+//                           final eem = pendingList[i];
+//                           final eemName =
+//                               eem["name"]?.toString() ?? "";
+//                           final date =
+//                               eem["date"]?.toString() ?? "";
+//                           final vehicleType =
+//                               eem["vehicle_type"]?.toString() ?? "";
+//                           final totalExpense =
+//                               eem["total_expense"]?.toString() ?? "0";
+//                           final isSubmitting =
+//                           submittingSet.contains(eemName);
+//
+//                           String displayDate = date;
+//                           try {
+//                             displayDate = DateFormat('dd MMM yyyy')
+//                                 .format(DateTime.parse(date));
+//                           } catch (_) {}
+//
+//                           return Padding(
+//                             padding: const EdgeInsets.symmetric(
+//                                 vertical: 8),
+//                             child: Row(
+//                               children: [
+//                                 // ── Vehicle icon ──────────
+//                                 Container(
+//                                   width: 36,
+//                                   height: 36,
+//                                   decoration: BoxDecoration(
+//                                     color: Colors.orange.shade50,
+//                                     shape: BoxShape.circle,
+//                                     border: Border.all(
+//                                         color: Colors.orange.shade200),
+//                                   ),
+//                                   child: Icon(
+//                                     vehicleType == "Two Wheeler"
+//                                         ? Icons.two_wheeler
+//                                         : vehicleType == "Four Wheeler"
+//                                         ? Icons.directions_car
+//                                         : Icons
+//                                         .receipt_long_outlined,
+//                                     size: 18,
+//                                     color: Colors.orange.shade600,
+//                                   ),
+//                                 ),
+//                                 const SizedBox(width: 10),
+//
+//                                 // ── EEM info ──────────────
+//                                 Expanded(
+//                                   child: Column(
+//                                     crossAxisAlignment:
+//                                     CrossAxisAlignment.start,
+//                                     children: [
+//                                       Text(
+//                                         eemName,
+//                                         style: const TextStyle(
+//                                           fontSize: 12,
+//                                           fontWeight: FontWeight.w600,
+//                                           color: Colors.black87,
+//                                         ),
+//                                         overflow: TextOverflow.ellipsis,
+//                                       ),
+//                                       const SizedBox(height: 2),
+//                                       Row(
+//                                         children: [
+//                                           Expanded(
+//                                             child: Text(
+//                                               displayDate,
+//                                               style: TextStyle(
+//                                                 fontSize: 11,
+//                                                 color: Colors.grey.shade600,
+//                                               ),
+//                                               overflow: TextOverflow.ellipsis,
+//                                             ),
+//                                           ),
+//                                           const SizedBox(width: 6),
+//                                           Text(
+//                                             "₹$totalExpense",
+//                                             style: const TextStyle(
+//                                               fontSize: 11,
+//                                               fontWeight: FontWeight.w600,
+//                                               color: Colors.black87,
+//                                             ),
+//                                           ),
+//                                         ],
+//                                       ),
+//                                     ],
+//                                   ),
+//                                 ),
+//
+//                                 const SizedBox(width: 8),
+//
+//                                 // ── Submit button ─────────
+//                                   ElevatedButton(
+//                                     style: ElevatedButton.styleFrom(
+//                                       backgroundColor:
+//                                       AppColors.primaryColor,
+//                                       minimumSize: const Size(0, 34),
+//
+//                                       padding: const EdgeInsets.symmetric(
+//                                           horizontal: 8, vertical: 6),
+//                                       shape: RoundedRectangleBorder(
+//                                           borderRadius:
+//                                           BorderRadius.circular(8)),
+//                                       elevation: 0,
+//                                     ),
+//                                     onPressed: isSubmitting
+//                                         ? null
+//                                         : () async {
+//                                       // ── Confirm ───────────────────────────────
+//                                       final confirm = await showDialog<bool>(
+//                                         context: ctx,
+//                                         builder: (confirmCtx) => AlertDialog(
+//                                           shape: RoundedRectangleBorder(
+//                                               borderRadius: BorderRadius.circular(14)),
+//                                           title: const Text("Submit Report?"),
+//                                           content: Text(
+//                                             "Submit $eemName ($displayDate)?",
+//                                             style: const TextStyle(fontSize: 13),
+//                                           ),
+//                                           actions: [
+//                                             TextButton(
+//                                               onPressed: () =>
+//                                                   Navigator.pop(confirmCtx, false),
+//                                               child: const Text("Cancel",
+//                                                   style: TextStyle(color: Colors.grey)),
+//                                             ),
+//                                             ElevatedButton(
+//                                               style: ElevatedButton.styleFrom(
+//                                                 backgroundColor: AppColors.primaryColor,
+//                                                 shape: RoundedRectangleBorder(
+//                                                     borderRadius:
+//                                                     BorderRadius.circular(8)),
+//                                               ),
+//                                               onPressed: () =>
+//                                                   Navigator.pop(confirmCtx, true),
+//                                               child: const Text("Proceed",
+//                                                   style: TextStyle(color: Colors.white)),
+//                                             ),
+//                                           ],
+//                                         ),
+//                                       );
+//
+//                                       if (confirm != true) return;
+// // ── Fetch EEM details to pre-fill end dialog ──
+//                                       setDialogState(() => submittingSet.add(eemName));
+//
+//                                       final eemDetails =
+//                                       await provider.apiService?.fetchEEMDetails(eemName);
+//
+//                                       setDialogState(() => submittingSet.remove(eemName));
+//
+//                                       // ── Extract existing end values ────────────────
+//                                       double? existingEndOdometer;
+//                                       double? existingActualEndDistance;
+//                                       String? existingEndNarration;
+//
+//                                       if (eemDetails != null) {
+//                                         final endOdomRaw =
+//                                             eemDetails["end_odometerkm"]?.toString() ?? "";
+//                                         existingEndOdometer = endOdomRaw.isNotEmpty &&
+//                                             endOdomRaw != "0" &&
+//                                             endOdomRaw != "0.0"
+//                                             ? double.tryParse(endOdomRaw)
+//                                             : null;
+//
+//                                         final actualEndRaw =
+//                                             eemDetails["actual_end_distance"]?.toString() ?? "";
+//                                         existingActualEndDistance =
+//                                         actualEndRaw.isNotEmpty && actualEndRaw != "0"
+//                                             ? double.tryParse(actualEndRaw)
+//                                             : null;
+//
+//                                         final narration =
+//                                             eemDetails["end_narration"]?.toString() ?? "";
+//                                         existingEndNarration =
+//                                         narration.isNotEmpty ? narration : null;
+//                                       }
+//                                       // ── Show end odometer dialog ───────────────
+//                                       // final endResult = await _showEndOdometerDialog();
+//                                       final endResult = await _showEndOdometerDialog(
+//                                         initialValue: existingEndOdometer,
+//                                         initialActualEndDistance: existingActualEndDistance,
+//                                         initialEndNarration: existingEndNarration,
+//                                         requireOdometer: false,
+//                                       );
+//                                       if (endResult == null) return;
+//
+//                                       // ── Validate end > start (if start known) ──
+//                                       final startOdometerRaw =
+//                                           eem["start_odometerkm"]?.toString() ?? "";
+//                                       final startOdometer =
+//                                       double.tryParse(startOdometerRaw);
+//                                       // if (startOdometer != null &&
+//                                       //     endResult.odometer! <= startOdometer) {
+//                                       if (endResult.odometer != null &&
+//                                           startOdometer != null &&
+//                                           endResult.odometer! <= startOdometer) {
+//                                         Fluttertoast.showToast(
+//                                           msg:
+//                                           "End must be greater than start odometer.",
+//                                           backgroundColor: Colors.red.shade600,
+//                                           textColor: Colors.white,
+//                                         );
+//                                         return;
+//                                       }
+//
+//                                       setDialogState(() {
+//                                         submittingSet.add(eemName);
+//                                       });
+//
+//                                       // ── Update EEM end details first ───────────
+//                                       // No location fetch for past EEMs
+//                                       final today =
+//                                       DateFormat('yyyy-MM-dd').format(DateTime.now());
+//                                       final isToday = date == today;
+//
+//                                       double? endLat;
+//                                       double? endLong;
+//
+//                                       if (isToday) {
+//                                         final pos = await _getCurrentPosition();
+//                                         if (pos != null) {
+//                                           endLat = pos.latitude;
+//                                           endLong = pos.longitude;
+//                                         }
+//                                       }
+//
+//                                       // ── Set provider eemDocName temporarily ───
+//                                       final previousEemDocName = provider.eemDocName;
+//                                       provider.eemDocName = eemName;
+//
+//                                       final endUpdated = await provider.updateEEMEnd(
+//                                         endOdometer: endResult.odometer,
+//                                         endLat: endLat,
+//                                         endLong: endLong,
+//                                         actualEndDistance: endResult.actualEndDistance,
+//                                         endNarration: endResult.endNarration,
+//                                       );
+//
+//                                       if (!endUpdated) {
+//                                         provider.eemDocName = previousEemDocName;
+//                                         setDialogState(() {
+//                                           submittingSet.remove(eemName);
+//                                         });
+//                                         Fluttertoast.showToast(
+//                                           msg: "Failed to save end details.",
+//                                           backgroundColor: Colors.red.shade600,
+//                                           textColor: Colors.white,
+//                                         );
+//                                         return;
+//                                       }
+//
+//                                       // ── Submit EEM ─────────────────────────────
+//                                       final ok = await provider.submitEEMByName(eemName);
+//
+//                                       // ── Restore previous eemDocName ────────────
+//                                       provider.eemDocName = previousEemDocName;
+//
+//                                       if (ok) {
+//                                         setDialogState(() {
+//                                           pendingList.removeWhere(
+//                                                   (e) => e["name"] == eemName);
+//                                           submittingSet.remove(eemName);
+//                                         });
+//                                         Fluttertoast.showToast(
+//                                           msg: "$eemName submitted successfully!",
+//                                           backgroundColor: Colors.green.shade600,
+//                                           textColor: Colors.white,
+//                                         );
+//                                       } else {
+//                                         setDialogState(() {
+//                                           submittingSet.remove(eemName);
+//                                         });
+//                                         Fluttertoast.showToast(
+//                                           msg: "Failed to submit $eemName.",
+//                                           backgroundColor: Colors.red.shade600,
+//                                           textColor: Colors.white,
+//                                         );
+//                                       }
+//                                     },
+//                                     child: isSubmitting
+//                                         ? const SizedBox(
+//                                       width: 14,
+//                                       height: 14,
+//                                       child: CircularProgressIndicator(
+//                                           strokeWidth: 2,
+//                                           color: Colors.white),
+//                                     )
+//                                         : const Text(
+//                                       "Submit",
+//                                       style: TextStyle(
+//                                           color: Colors.white,
+//                                           fontSize: 12,
+//                                           fontWeight:
+//                                           FontWeight.w600),
+//                                     ),
+//                                   ),
+//
+//                               ],
+//                             ),
+//                           );
+//                         },
+//                       ),
+//                     ),
+//                 ],
+//               ),
+//             ),
+//             actions: [
+//               TextButton(
+//                 onPressed: () => Navigator.pop(ctx),
+//                 child: const Text("Dismiss",
+//                     style: TextStyle(color: Colors.grey)),
+//               ),
+//             ],
+//           );
+//         },
+//       ),
+//     );
+//   }
+
+  Future<void> _showUnsubmittedEEMsPopupIfNeeded({bool force = false}) async {
+    if (_isEEMPopupOpen) return;
+
+    final prefs = await SharedPreferences.getInstance();
+    final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final lastShown = prefs.getString('unsubmitted_eem_popup_date');
+
+    // 🆕 Skip the "once per day" gate when manually triggered
+    if (!force && lastShown == today) return;
+
+    final provider =
+    Provider.of<SalesOrderProvider>(context, listen: false);
+_isEEMPopupOpen = true; // 🆕 set before the async fetch, so a fast double-tap can't slip through
+try {
+    final unsubmitted = await provider.fetchUnsubmittedEEMs();
+
+    // 🆕 When manually triggered, still show the dialog even if empty,
+    // so tapping the icon always gives feedback instead of doing nothing.
+    if (unsubmitted.isEmpty && !force) return;
+    if (!mounted) return;
+
+    await prefs.setString('unsubmitted_eem_popup_date', today);
+
+    // ── Mutable list for StatefulBuilder ─────────────────
+    final List<Map<String, dynamic>> pendingList =
+    List.from(unsubmitted);
+    final Set<String> submittingSet = {};
+
+    await showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          return AlertDialog(
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16)),
+            title: Row(
+              children: [
+                Icon(Icons.warning_amber_rounded,
+                    color: Colors.orange.shade600, size: 22),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    "Pending Submissions (${pendingList.length})",
+                    style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    "Submit your pending expense reports.",
+                    style: TextStyle(
+                        fontSize: 13, color: Colors.grey.shade700),
+                  ),
+                  const SizedBox(height: 12),
+
+                  if (pendingList.isEmpty)
+                    Center(
+                      child: Column(
+                        children: [
+                          Icon(Icons.check_circle_outline,
+                              size: 40, color: Colors.green.shade400),
+                          const SizedBox(height: 8),
+                          const Text(
+                            "All reports submitted!",
+                            style: TextStyle(
+                                fontSize: 13, color: Colors.grey),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight:
+                        MediaQuery.of(context).size.height * 0.4,
+                      ),
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: pendingList.length,
+                        separatorBuilder: (_, __) =>
+                            Divider(height: 1, color: Colors.grey.shade200),
+                        // itemBuilder: (_, i) {
+                        //   final eem = pendingList[i];
+                        //   final eemName =
+                        //       eem["name"]?.toString() ?? "";
+                        //   final date =
+                        //       eem["date"]?.toString() ?? "";
+                        //   final vehicleType =
+                        //       eem["vehicle_type"]?.toString() ?? "";
+                        //   final totalExpense =
+                        //       eem["total_expense"]?.toString() ?? "0";
+                        //   final isSubmitting =
+                        //   submittingSet.contains(eemName);
+                        //
+                        //   String displayDate = date;
+                        //   try {
+                        //     displayDate = DateFormat('dd MMM yyyy')
+                        //         .format(DateTime.parse(date));
+                        //   } catch (_) {}
+                        //
+                        //   return Padding(
+                        //     padding: const EdgeInsets.symmetric(
+                        //         vertical: 8),
+                        //     child: Row(
+                        //       children: [
+                        //         // ── Vehicle icon ──────────
+                        //         Container(
+                        //           width: 36,
+                        //           height: 36,
+                        //           decoration: BoxDecoration(
+                        //             color: Colors.orange.shade50,
+                        //             shape: BoxShape.circle,
+                        //             border: Border.all(
+                        //                 color: Colors.orange.shade200),
+                        //           ),
+                        //           child: Icon(
+                        //             vehicleType == "Two Wheeler"
+                        //                 ? Icons.two_wheeler
+                        //                 : vehicleType == "Four Wheeler"
+                        //                 ? Icons.directions_car
+                        //                 : Icons
+                        //                 .receipt_long_outlined,
+                        //             size: 18,
+                        //             color: Colors.orange.shade600,
+                        //           ),
+                        //         ),
+                        //         const SizedBox(width: 10),
+                        //
+                        //         // ── EEM info ──────────────
+                        //         Expanded(
+                        //           child: Column(
+                        //             crossAxisAlignment:
+                        //             CrossAxisAlignment.start,
+                        //             children: [
+                        //               Text(
+                        //                 eemName,
+                        //                 style: const TextStyle(
+                        //                   fontSize: 12,
+                        //                   fontWeight: FontWeight.w600,
+                        //                   color: Colors.black87,
+                        //                 ),
+                        //                 overflow: TextOverflow.ellipsis,
+                        //               ),
+                        //               const SizedBox(height: 2),
+                        //               Row(
+                        //                 children: [
+                        //                   Expanded(
+                        //                     child: Text(
+                        //                       displayDate,
+                        //                       style: TextStyle(
+                        //                         fontSize: 11,
+                        //                         color: Colors.grey.shade600,
+                        //                       ),
+                        //                       overflow: TextOverflow.ellipsis,
+                        //                     ),
+                        //                   ),
+                        //                   const SizedBox(width: 6),
+                        //                   Text(
+                        //                     "₹$totalExpense",
+                        //                     style: const TextStyle(
+                        //                       fontSize: 11,
+                        //                       fontWeight: FontWeight.w600,
+                        //                       color: Colors.black87,
+                        //                     ),
+                        //                   ),
+                        //                 ],
+                        //               ),
+                        //             ],
+                        //           ),
+                        //         ),
+                        //
+                        //         const SizedBox(width: 8),
+                        //
+                        //         // ── Submit button ─────────
+                        //         ElevatedButton(
+                        //           style: ElevatedButton.styleFrom(
+                        //             backgroundColor:
+                        //             AppColors.primaryColor,
+                        //             minimumSize: const Size(0, 34),
+                        //
+                        //             padding: const EdgeInsets.symmetric(
+                        //                 horizontal: 8, vertical: 6),
+                        //             shape: RoundedRectangleBorder(
+                        //                 borderRadius:
+                        //                 BorderRadius.circular(8)),
+                        //             elevation: 0,
+                        //           ),
+                        //           onPressed: isSubmitting
+                        //               ? null
+                        //               : () async {
+                        itemBuilder: (_, i) {
+                          final eem = pendingList[i];
+                          final eemName = eem["name"]?.toString() ?? "";
+                          final date = eem["date"]?.toString() ?? "";
+                          final vehicleType = eem["vehicle_type"]?.toString() ?? "";
+                          final totalExpense = eem["total_expense"]?.toString() ?? "0";
+                          final isSubmitting = submittingSet.contains(eemName);
+
+                          String displayDate = date;
+                          try {
+                            displayDate = DateFormat('dd MMM yyyy').format(DateTime.parse(date));
+                          } catch (_) {}
+
+                          return InkWell(
+                            // 🆕 Tap anywhere on the row (except the Submit button) to edit
+                              onTap: isSubmitting
+                                  ? null
+                                  : () async {
+                                final fullEemData =
+                                await provider.apiService?.fetchEEMDetails(eemName);
+
+                                if (fullEemData == null) {
+                                  Fluttertoast.showToast(
+                                    msg: "Failed to load $eemName details.",
+                                    backgroundColor: Colors.red.shade600,
+                                    textColor: Colors.white,
+                                  );
+                                  return;
+                                }
+
+                                if (!mounted) return;
+                                Navigator.pop(context); // close dialog first
+
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => ExecutiveTrackerScreen(
+                                      eemData: fullEemData,
+                                      isEditMode: true,
+                                    ),
+                                  ),
+                                );
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 8),
+                                child: Row(
+                                  children: [
+                                    // ── Vehicle icon ──────────
+                                    Container(
+                                      width: 36,
+                                      height: 36,
+                                      decoration: BoxDecoration(
+                                        color: Colors.orange.shade50,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(color: Colors.orange.shade200),
+                                      ),
+                                      child: Icon(
+                                        vehicleType == "Two Wheeler"
+                                            ? Icons.two_wheeler
+                                            : vehicleType == "Four Wheeler"
+                                            ? Icons.directions_car
+                                            : Icons.receipt_long_outlined,
+                                        size: 18,
+                                        color: Colors.orange.shade600,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+
+                                    // ── EEM info ──────────────
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            eemName,
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              color: Colors.black87,
+                                            ),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  displayDate,
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    color: Colors.grey.shade600,
+                                                  ),
+                                                  overflow: TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 6),
+                                              Text(
+                                                "₹$totalExpense",
+                                                style: const TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: Colors.black87,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+
+                                    const SizedBox(width: 8),
+
+                                    // ── Submit button ─────────
+                                    ElevatedButton(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: AppColors.primaryColor,
+                                        minimumSize: const Size(0, 34),
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                        elevation: 0,
+                                      ),
+                                      onPressed: isSubmitting
+                                          ? null
+                                          : () async {
+                                    // ── Confirm ───────────────────────────────
+                                    final confirm = await showDialog<bool>(
+                                      context: ctx,
+                                      builder: (confirmCtx) => AlertDialog(
+                                        shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(14)),
+                                        title: const Text("Submit Report?"),
+                                        content: Text(
+                                          "Submit $eemName ($displayDate)?",
+                                          style: const TextStyle(fontSize: 13),
+                                        ),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.pop(confirmCtx, false),
+                                            child: const Text("Cancel",
+                                                style: TextStyle(color: Colors.grey)),
+                                          ),
+                                          ElevatedButton(
+                                            style: ElevatedButton.styleFrom(
+                                              backgroundColor: AppColors.primaryColor,
+                                              shape: RoundedRectangleBorder(
+                                                  borderRadius:
+                                                  BorderRadius.circular(8)),
+                                            ),
+                                            onPressed: () =>
+                                                Navigator.pop(confirmCtx, true),
+                                            child: const Text("Proceed",
+                                                style: TextStyle(color: Colors.white)),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+
+                                    if (confirm != true) return;
+// ── Fetch EEM details to pre-fill end dialog ──
+                                    setDialogState(() => submittingSet.add(eemName));
+
+                                    final eemDetails =
+                                    await provider.apiService?.fetchEEMDetails(eemName);
+
+                                    setDialogState(() => submittingSet.remove(eemName));
+
+                                    // ── Extract existing end values ────────────────
+                                    double? existingEndOdometer;
+                                    double? existingActualEndDistance;
+                                    String? existingEndNarration;
+
+                                    if (eemDetails != null) {
+                                      final endOdomRaw =
+                                          eemDetails["end_odometerkm"]?.toString() ?? "";
+                                      existingEndOdometer = endOdomRaw.isNotEmpty &&
+                                          endOdomRaw != "0" &&
+                                          endOdomRaw != "0.0"
+                                          ? double.tryParse(endOdomRaw)
+                                          : null;
+
+                                      final actualEndRaw =
+                                          eemDetails["actual_end_distance"]?.toString() ?? "";
+                                      existingActualEndDistance =
+                                      actualEndRaw.isNotEmpty && actualEndRaw != "0"
+                                          ? double.tryParse(actualEndRaw)
+                                          : null;
+
+                                      final narration =
+                                          eemDetails["end_narration"]?.toString() ?? "";
+                                      existingEndNarration =
+                                      narration.isNotEmpty ? narration : null;
+                                    }
+                                    // ── Show end odometer dialog ───────────────
+                                    final endResult = await _showEndOdometerDialog(
+                                      initialValue: existingEndOdometer,
+                                      initialActualEndDistance: existingActualEndDistance,
+                                      initialEndNarration: existingEndNarration,
+                                      requireOdometer: false,
+                                    );
+                                    if (endResult == null) return;
+
+                                    // ── Validate end > start (if start known) ──
+                                    final startOdometerRaw =
+                                        eem["start_odometerkm"]?.toString() ?? "";
+                                    final startOdometer =
+                                    double.tryParse(startOdometerRaw);
+                                    if (endResult.odometer != null &&
+                                        startOdometer != null &&
+                                        endResult.odometer! <= startOdometer) {
+                                      Fluttertoast.showToast(
+                                        msg:
+                                        "End must be greater than start odometer.",
+                                        backgroundColor: Colors.red.shade600,
+                                        textColor: Colors.white,
+                                      );
+                                      return;
+                                    }
+
+                                    setDialogState(() {
+                                      submittingSet.add(eemName);
+                                    });
+
+                                    // ── Update EEM end details first ───────────
+                                    final today =
+                                    DateFormat('yyyy-MM-dd').format(DateTime.now());
+                                    final isToday = date == today;
+
+                                    double? endLat;
+                                    double? endLong;
+
+                                    if (isToday) {
+                                      final pos = await _getCurrentPosition();
+                                      if (pos != null) {
+                                        endLat = pos.latitude;
+                                        endLong = pos.longitude;
+                                      }
+                                    }
+
+                                    // ── Set provider eemDocName temporarily ───
+                                    final previousEemDocName = provider.eemDocName;
+                                    provider.eemDocName = eemName;
+
+                                    final endUpdated = await provider.updateEEMEnd(
+                                      endOdometer: endResult.odometer,
+                                      endLat: endLat,
+                                      endLong: endLong,
+                                      actualEndDistance: endResult.actualEndDistance,
+                                      endNarration: endResult.endNarration,
+                                    );
+
+                                    if (!endUpdated) {
+                                      provider.eemDocName = previousEemDocName;
+                                      setDialogState(() {
+                                        submittingSet.remove(eemName);
+                                      });
+                                      Fluttertoast.showToast(
+                                        msg: "Failed to save end details.",
+                                        backgroundColor: Colors.red.shade600,
+                                        textColor: Colors.white,
+                                      );
+                                      return;
+                                    }
+
+                                    // ── Submit EEM ─────────────────────────────
+                                    final ok = await provider.submitEEMByName(eemName);
+
+                                    // ── Restore previous eemDocName ────────────
+                                    provider.eemDocName = previousEemDocName;
+
+                                    if (ok) {
+                                      setDialogState(() {
+                                        pendingList.removeWhere(
+                                                (e) => e["name"] == eemName);
+                                        submittingSet.remove(eemName);
+                                      });
+                                      Fluttertoast.showToast(
+                                        msg: "$eemName submitted successfully!",
+                                        backgroundColor: Colors.green.shade600,
+                                        textColor: Colors.white,
+                                      );
+                                    } else {
+                                      setDialogState(() {
+                                        submittingSet.remove(eemName);
+                                      });
+                                      Fluttertoast.showToast(
+                                        msg: "Failed to submit $eemName.",
+                                        backgroundColor: Colors.red.shade600,
+                                        textColor: Colors.white,
+                                      );
+                                    }
+                                      },
+                                      child: isSubmitting
+                                          ? const SizedBox(
+                                        width: 14,
+                                        height: 14,
+                                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                      )
+                                          : const Text(
+                                        "Submit",
+                                        style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text("Dismiss",
+                    style: TextStyle(color: Colors.grey)),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    } finally {
+      // 🆕 Always release the guard, whether the dialog was shown, skipped, or an error occurred
+      if (mounted) {
+        setState(() => _isEEMPopupOpen = false);
+      } else {
+        _isEEMPopupOpen = false;
+      }
+    }
+  }
+// ── End odometer dialog (with extra fields) ───────────────────────────
+  Future<_EndOdometerResult?> _showEndOdometerDialog({
+    double? initialValue,
+    double? initialActualEndDistance,  // ← add
+    String? initialEndNarration,
+    bool requireOdometer = true,
+  }) async {
+    final odometerController = TextEditingController(
+      text: initialValue?.toString() ?? "",
+    );
+    final actualEndDistanceController = TextEditingController(
+      text: initialActualEndDistance?.toString() ?? "",  // ← pre-fill
+    );
+    final endNarrationController = TextEditingController(
+      text: initialEndNarration ?? "",                   // ← pre-fill
+    );
+
+    return await showDialog<_EndOdometerResult>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: [
+            Icon(Icons.outlined_flag, color: Colors.orange.shade600),
+            const SizedBox(width: 8),
+            const Text("End Odometer",
+                style:
+                TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+
+              // if (requireOdometer) ...[
+                Text(
+                  "Odometer Reading *",
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey.shade700,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: odometerController,
+                  autofocus: true,
+                  keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+                  onTap: () {
+                    odometerController.selection = TextSelection(
+                      baseOffset: 0,
+                      extentOffset: odometerController.text.length,
+                    );
+                  },
+                  decoration: InputDecoration(
+                    hintText: "e.g. 12800",
+                    hintStyle: TextStyle(color: Colors.grey.shade400),
+                    prefixIcon: Icon(
+                      Icons.speed,
+                      color: Colors.grey.shade500,
+                      size: 18,
+                    ),
+                    suffixText: "km",
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide:
+                      BorderSide(color: AppColors.primaryColor),
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 13,
+                    ),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 14),
+
+              // ── Actual end distance ───────────────────────
+              Text("Actual End Distance (optional)",
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.grey.shade700)),
+              const SizedBox(height: 6),
+              TextField(
+                controller: actualEndDistanceController,
+                keyboardType:
+                const TextInputType.numberWithOptions(decimal: true),
+                onTap: () {
+                  actualEndDistanceController.selection = TextSelection(
+                    baseOffset: 0,
+                    extentOffset:
+                    actualEndDistanceController.text.length,
+                  );
+                },
+                decoration: InputDecoration(
+                  hintText: "e.g. 45.5",
+                  hintStyle: TextStyle(color: Colors.grey.shade400),
+                  prefixIcon: Icon(Icons.straighten_outlined,
+                      color: Colors.grey.shade500, size: 18),
+                  suffixText: "km",
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10)),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide:
+                    BorderSide(color: AppColors.primaryColor),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12, vertical: 13),
+                  isDense: true,
+                ),
+              ),
+
+              const SizedBox(height: 14),
+
+              // ── End narration ─────────────────────────────
+              Text("End Narration (optional)",
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.grey.shade700)),
+              const SizedBox(height: 6),
+              TextField(
+                controller: endNarrationController,
+                maxLines: 3,
+                textInputAction: TextInputAction.newline,
+                decoration: InputDecoration(
+                  hintText: "Add end remarks...",
+                  hintStyle: TextStyle(color: Colors.grey.shade400),
+                  prefixIcon: Padding(
+                    padding: const EdgeInsets.only(bottom: 40),
+                    child: Icon(Icons.notes_rounded,
+                        color: Colors.grey.shade500, size: 18),
+                  ),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10)),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide:
+                    BorderSide(color: AppColors.primaryColor),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12, vertical: 13),
+                  isDense: true,
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, null),
+            child: const Text("Cancel",
+                style: TextStyle(color: Colors.grey)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primaryColor,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
+              padding: const EdgeInsets.symmetric(
+                  horizontal: 20, vertical: 10),
+            ),
+            onPressed: () async {
+              double? value;
+
+              if (requireOdometer) {
+                value = double.tryParse(
+                  odometerController.text.trim(),
+                );
+
+                if (value == null) {
+                  Fluttertoast.showToast(
+                    msg: "Please enter a valid odometer reading.",
+                  );
+                  return;
+                }
+              }
+              // ── Dismiss keyboard before closing dialog ──────
+              FocusScope.of(ctx).unfocus();
+              await Future.delayed(const Duration(milliseconds: 200));
+              Navigator.pop(
+                ctx,
+                _EndOdometerResult(
+                  odometer: value,
+                  actualEndDistance: double.tryParse(
+                      actualEndDistanceController.text.trim()),
+                  endNarration:
+                  endNarrationController.text.trim().isEmpty
+                      ? null
+                      : endNarrationController.text.trim(),
+                ),
+              );
             },
             child: const Text("Confirm",
                 style: TextStyle(color: Colors.white)),
@@ -435,26 +1597,7 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
     );
   }
 
-  // List<Map<String, dynamic>> _collectExpenses() {
-  //   List<Map<String, dynamic>> list = [];
-  //
-  //   for (var row in expenseRows) {
-  //     final type = row["type"]!.text.trim();
-  //     final amountString = row["amount"]!.text.trim();
-  //
-  //     if (type.isEmpty || amountString.isEmpty) continue;
-  //
-  //     final amount = double.tryParse(amountString) ?? 0.0;
-  //
-  //     list.add({
-  //       "expense_type": type,
-  //       "amount": amount,
-  //       "attachment": row["attachment"], // ✅ Include attachment URL
-  //     });
-  //   }
-  //
-  //   return list;
-  // }
+
   List<Map<String, dynamic>> _collectExpenses() {
     List<Map<String, dynamic>> list = [];
 
@@ -479,38 +1622,68 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
     return list;
   }
   // ✅ Method to clear all expense data
-  void _resetExpenseData() {
-    // Dispose all existing controllers
-    for (var row in expenseRows) {
-      row['expense']?.dispose();
-      row['amount']?.dispose();
-      row['remarks']?.dispose();
+  // void _resetExpenseData() {
+  //   // Dispose all existing controllers
+  //   for (var row in expenseRows) {
+  //     row['expense']?.dispose();
+  //     row['amount']?.dispose();
+  //     row['remarks']?.dispose();
+  //   }
+  //
+  //   for (var controller in distanceControllers) {
+  //     controller.dispose();
+  //   }
+  //
+  //   // Clear all state
+  //   setState(() {
+  //     expenseRows.clear();
+  //     distanceControllers.clear();
+  //     eemName = null;
+  //     eemDate = null;
+  //     _canSave = false;
+  //     _canSubmit = false;
+  //     startTime = null;
+  //     startLat = null;
+  //     startLong = null;
+  //     endTime = null;
+  //     endLat = null;
+  //     endLong = null;
+  //   });
+  //
+  //   // Add fresh row
+  //   _addExpenseRow();
+  // }
+  String _formatCustomerAddress(String? address) {
+    if (address == null || address.trim().isEmpty) {
+      return "";
     }
 
-    for (var controller in distanceControllers) {
-      controller.dispose();
-    }
+    String formatted = address;
 
-    // Clear all state
-    setState(() {
-      expenseRows.clear();
-      distanceControllers.clear();
-      eemName = null;
-      eemDate = null;
-      _canSave = false;
-      _canSubmit = false;
-      startTime = null;
-      startLat = null;
-      startLong = null;
-      endTime = null;
-      endLat = null;
-      endLong = null;
-    });
+    // Convert HTML <br>, <br/>, <br /> into line breaks
+    formatted = formatted.replaceAll(
+      RegExp(r'<br\s*/?>', caseSensitive: false),
+      '\n',
+    );
 
-    // Add fresh row
-    _addExpenseRow();
+    // Remove any remaining HTML tags
+    formatted = formatted.replaceAll(
+      RegExp(r'<[^>]*>'),
+      '',
+    );
+
+    // Convert escaped/newline characters
+    formatted = formatted.replaceAll(r'\n', '\n');
+
+    // Remove extra spaces around each line
+    final lines = formatted
+        .split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .toList();
+
+    return lines.join('\n');
   }
-
   Future<void> _showCreateSiteVisitDialog({
     Map<String, dynamic>? existingVisit,
   }) async {
@@ -532,6 +1705,16 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
           ? (existingVisit["actual_distance"]?.toString() ?? "")
           : "",
     );
+    final addressController = TextEditingController(
+      text: isEditMode ? (existingVisit["address"] ?? "") : "",
+    );
+    final contactNumberController = TextEditingController(
+      text: isEditMode ? (existingVisit["contact_number"] ?? "") : "",
+    );
+    final categoryController = TextEditingController(
+      text: isEditMode ? (existingVisit["category"] ?? "") : "",
+    );
+    bool _isAdditionalExpanded = false;
     // Strip HTML tags from remarks for display
     String rawRemarks = isEditMode
         ? (existingVisit["remarks"] ?? "")
@@ -795,7 +1978,7 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
                                               urlTemplate:
                                               "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
                                               userAgentPackageName:
-                                              'com.example.sales_ordering_app',
+                                              'com.turqosoft.mobibiz',
                                             ),
                                             MarkerLayer(markers: [
                                               Marker(
@@ -866,10 +2049,29 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
                                       children: [
                                         _buildCompactLabel("Customer"),
                                         const SizedBox(height: 4),
+                                        // _CustomerSearchField(
+                                        //   initialValue: existingVisit["customer"] ?? "",
+                                        //   onSelected: (name) {
+                                        //     customerController.text = name;
+                                        //   },
+                                        // ),
                                         _CustomerSearchField(
                                           initialValue: existingVisit["customer"] ?? "",
                                           onSelected: (name) {
                                             customerController.text = name;
+                                          },
+                                          onCustomerSelected: (customer) {
+                                            if (customer == null) {
+                                              addressController.clear();
+                                              categoryController.clear();
+                                              contactNumberController.clear();
+                                              return;
+                                            }
+                                            addressController.text =
+                                                _formatCustomerAddress(customer.primaryAddress);
+                                            // addressController.text = customer.primaryAddress ?? "";
+                                            categoryController.text = customer.customerGroup ?? "";
+                                            contactNumberController.text = customer.mobileNo ?? "";
                                           },
                                         ),
                                       ],
@@ -962,6 +2164,96 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
                                     ),
                                   ),
                                 ],
+                              ),
+                              // ── Additional Fields (expandable) ───────────────
+                              const SizedBox(height: 10),
+                              StatefulBuilder(
+                                builder: (ctx, setExpanded) {
+                                  return Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      // ── Expandable header ───────────────────
+                                      GestureDetector(
+                                        onTap: () {
+                                          setExpanded(
+                                                  () => _isAdditionalExpanded = !_isAdditionalExpanded);
+                                        },
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 12, vertical: 10),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.primaryColor.withOpacity(0.05),
+                                            borderRadius: BorderRadius.circular(10),
+                                            border: Border.all(
+                                                color: AppColors.primaryColor.withOpacity(0.2)),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Icon(Icons.expand_more_rounded,
+                                                  size: 18,
+                                                  color: AppColors.primaryColor),
+                                              const SizedBox(width: 8),
+                                              Text(
+                                                "Additional Details",
+                                                style: TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: AppColors.primaryColor,
+                                                ),
+                                              ),
+                                              const Spacer(),
+                                              Icon(
+                                                _isAdditionalExpanded
+                                                    ? Icons.keyboard_arrow_up
+                                                    : Icons.keyboard_arrow_down,
+                                                size: 18,
+                                                color: AppColors.primaryColor,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+
+                                      // ── Expanded fields ─────────────────────
+                                      if (_isAdditionalExpanded) ...[
+                                        const SizedBox(height: 10),
+
+                                        // Address
+                                        _buildCompactLabel("Address"),
+                                        const SizedBox(height: 4),
+                                        _buildInputField(
+                                          controller: addressController,
+                                          hint: "Enter address",
+                                          icon: Icons.location_city_outlined,
+                                          maxLines: 2,
+                                        ),
+                                        const SizedBox(height: 10),
+
+                                        // Contact Number
+                                        _buildInputField(
+                                          controller: contactNumberController,
+                                          hint: "Enter contact number",
+                                          icon: Icons.phone_outlined,
+                                          keyboardType: TextInputType.phone,
+                                          inputFormatters: [
+                                            FilteringTextInputFormatter.digitsOnly,
+                                            LengthLimitingTextInputFormatter(10),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 10),
+
+                                        // Category
+                                        _buildCompactLabel("Category"),
+                                        const SizedBox(height: 4),
+                                        _buildInputField(
+                                          controller: categoryController,
+                                          hint: "Enter category",
+                                          icon: Icons.category_outlined,
+                                        ),
+                                      ],
+                                    ],
+                                  );
+                                },
                               ),
                               const SizedBox(height: 10),
 
@@ -1085,10 +2377,29 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
                               const SizedBox(height: 14),
                               _buildCompactLabel("Customer "),
                               const SizedBox(height: 5),
+                              // _CustomerSearchField(
+                              //   initialValue: "",
+                              //   onSelected: (name) {
+                              //     customerController.text = name;
+                              //   },
+                              // ),
                               _CustomerSearchField(
                                 initialValue: "",
                                 onSelected: (name) {
                                   customerController.text = name;
+                                },
+                                onCustomerSelected: (customer) {
+                                  if (customer == null) {
+                                    addressController.clear();
+                                    categoryController.clear();
+                                    contactNumberController.clear();
+                                    return;
+                                  }
+                                  addressController.text =
+                                      _formatCustomerAddress(customer.primaryAddress);
+                                  // addressController.text = customer.primaryAddress ?? "";
+                                  categoryController.text = customer.customerGroup ?? "";
+                                  contactNumberController.text = customer.mobileNo ?? "";
                                 },
                               ),
                               const SizedBox(height: 12),
@@ -1119,6 +2430,96 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
                                 const TextInputType.numberWithOptions(decimal: true),
                                 suffixText: "km",
                                 selectAllOnFocus: true,
+                              ),
+                              // ── Additional Fields (expandable) ───────────────
+                              const SizedBox(height: 10),
+                              StatefulBuilder(
+                                builder: (ctx, setExpanded) {
+                                  return Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      // ── Expandable header ───────────────────
+                                      GestureDetector(
+                                        onTap: () {
+                                          setExpanded(
+                                                  () => _isAdditionalExpanded = !_isAdditionalExpanded);
+                                        },
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 12, vertical: 10),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.primaryColor.withOpacity(0.05),
+                                            borderRadius: BorderRadius.circular(10),
+                                            border: Border.all(
+                                                color: AppColors.primaryColor.withOpacity(0.2)),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Icon(Icons.expand_more_rounded,
+                                                  size: 18,
+                                                  color: AppColors.primaryColor),
+                                              const SizedBox(width: 8),
+                                              Text(
+                                                "Additional Details",
+                                                style: TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: AppColors.primaryColor,
+                                                ),
+                                              ),
+                                              const Spacer(),
+                                              Icon(
+                                                _isAdditionalExpanded
+                                                    ? Icons.keyboard_arrow_up
+                                                    : Icons.keyboard_arrow_down,
+                                                size: 18,
+                                                color: AppColors.primaryColor,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+
+                                      // ── Expanded fields ─────────────────────
+                                      if (_isAdditionalExpanded) ...[
+                                        const SizedBox(height: 10),
+
+                                        // Address
+                                        _buildCompactLabel("Address"),
+                                        const SizedBox(height: 4),
+                                        _buildInputField(
+                                          controller: addressController,
+                                          hint: "Enter address",
+                                          icon: Icons.location_city_outlined,
+                                          maxLines: 2,
+                                        ),
+                                        const SizedBox(height: 10),
+
+                                        // Contact Number
+                                        _buildInputField(
+                                          controller: contactNumberController,
+                                          hint: "Enter contact number",
+                                          icon: Icons.phone_outlined,
+                                          keyboardType: TextInputType.phone,
+                                          inputFormatters: [
+                                            FilteringTextInputFormatter.digitsOnly,
+                                            LengthLimitingTextInputFormatter(10),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 10),
+
+                                        // Category
+                                        _buildCompactLabel("Category"),
+                                        const SizedBox(height: 4),
+                                        _buildInputField(
+                                          controller: categoryController,
+                                          hint: "Enter category",
+                                          icon: Icons.category_outlined,
+                                        ),
+                                      ],
+                                    ],
+                                  );
+                                },
                               ),
                               const SizedBox(height: 12),
                               _buildCompactLabel("Time"),
@@ -1195,20 +2596,52 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
                                         onPressed: isSubmitting
                                             ? null
                                             : () async {
+                                          // final customerEmpty =
+                                          //     customerController.text.trim().isEmpty;
+                                          // final siteEmpty =
+                                          //     siteController.text.trim().isEmpty;
+                                          //
+                                          // if (customerEmpty && siteEmpty) {
+                                          //   Fluttertoast.showToast(
+                                          //     msg:
+                                          //     "Please enter at least a Customer or Site.",
+                                          //     toastLength: Toast.LENGTH_LONG,
+                                          //     backgroundColor: Colors.red.shade600,
+                                          //     textColor: Colors.white,
+                                          //   );
+                                          //   return;
+                                          // }
                                           final customerEmpty =
                                               customerController.text.trim().isEmpty;
+
                                           final siteEmpty =
                                               siteController.text.trim().isEmpty;
 
                                           if (customerEmpty && siteEmpty) {
                                             Fluttertoast.showToast(
-                                              msg:
-                                              "Please enter at least a Customer or Site.",
+                                              msg: "Please enter at least a Customer or Site.",
                                               toastLength: Toast.LENGTH_LONG,
                                               backgroundColor: Colors.red.shade600,
                                               textColor: Colors.white,
                                             );
                                             return;
+                                          }
+
+// ── Phone number validation ─────────────────────
+                                          final phone = contactNumberController.text.trim();
+
+                                          if (phone.isNotEmpty) {
+                                            final phoneRegex = RegExp(r'^[6-9]\d{9}$');
+
+                                            if (!phoneRegex.hasMatch(phone)) {
+                                              Fluttertoast.showToast(
+                                                msg: "Please enter a valid 10-digit mobile number.",
+                                                toastLength: Toast.LENGTH_LONG,
+                                                backgroundColor: Colors.red.shade600,
+                                                textColor: Colors.white,
+                                              );
+                                              return;
+                                            }
                                           }
 
                                           if (!isEditMode && fetchedPosition == null) {
@@ -1254,41 +2687,42 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
                                           if (isEditMode) {
                                             error = await provider.updateSiteVisit(
                                               docName: docName!,
-                                              customer:
-                                              customerController.text.trim(),
+                                              customer: customerController.text.trim(),
                                               site: siteController.text.trim(),
                                               latitude: finalLat,
                                               longitude: finalLng,
-                                              remarks: remarksController.text
-                                                  .trim()
-                                                  .isEmpty
-                                                  ? ""
-                                                  : remarksController.text.trim(),
+                                              remarks: remarksController.text.trim().isEmpty
+                                                  ? "" : remarksController.text.trim(),
                                               time: "$apiDate $apiTime",
                                               actualDistance: double.tryParse(
-                                                  actualDistanceController.text
-                                                      .trim()),
+                                                  actualDistanceController.text.trim()),
+                                              address: addressController.text.trim().isEmpty
+                                                  ? null : addressController.text.trim(),        // ← add
+                                              contactNumber: contactNumberController.text.trim().isEmpty
+                                                  ? null : contactNumberController.text.trim(),  // ← add
+                                              category: categoryController.text.trim().isEmpty
+                                                  ? null : categoryController.text.trim(),       // ← add
                                             );
                                           } else {
                                             error = await provider.createSiteVisit(
                                               context: context,
-                                              customer:
-                                              customerController.text.trim(),
+                                              customer: customerController.text.trim(),
                                               site: siteController.text.trim(),
                                               latitude: finalLat,
                                               longitude: finalLng,
-                                              remarks: remarksController.text
-                                                  .trim()
-                                                  .isEmpty
-                                                  ? ""
-                                                  : remarksController.text.trim(),
+                                              remarks: remarksController.text.trim().isEmpty
+                                                  ? "" : remarksController.text.trim(),
                                               time: "$apiDate $apiTime",
                                               actualDistance: double.tryParse(
-                                                  actualDistanceController.text
-                                                      .trim()),
+                                                  actualDistanceController.text.trim()),
+                                              address: addressController.text.trim().isEmpty
+                                                  ? null : addressController.text.trim(),        // ← add
+                                              contactNumber: contactNumberController.text.trim().isEmpty
+                                                  ? null : contactNumberController.text.trim(),  // ← add
+                                              category: categoryController.text.trim().isEmpty
+                                                  ? null : categoryController.text.trim(),       // ← add
                                             );
                                           }
-
                                           setBtnState(() => isSubmitting = false);
 
                                           if (error == null) {
@@ -1419,21 +2853,8 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
   //   TextInputType keyboardType = TextInputType.text,
   //   int maxLines = 1,
   //   String? suffixText,
-  //   bool selectAllOnFocus = false,  // ← add this
+  //   bool selectAllOnFocus = false,
   // }) {
-  //   final focusNode = selectAllOnFocus ? FocusNode() : null;
-  //
-  //   if (focusNode != null) {
-  //     focusNode.addListener(() {
-  //       if (focusNode.hasFocus) {
-  //         controller.selection = TextSelection(
-  //           baseOffset: 0,
-  //           extentOffset: controller.text.length,
-  //         );
-  //       }
-  //     });
-  //   }
-  //
   //   return Container(
   //     decoration: BoxDecoration(
   //       color: Colors.grey[50],
@@ -1442,7 +2863,6 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
   //     ),
   //     child: TextField(
   //       controller: controller,
-  //       focusNode: focusNode,
   //       keyboardType: maxLines > 1 ? TextInputType.multiline : keyboardType,
   //       maxLines: null,
   //       minLines: maxLines,
@@ -1450,6 +2870,15 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
   //           ? TextInputAction.newline
   //           : TextInputAction.done,
   //       style: const TextStyle(fontSize: 13),
+  //       // ── Use onTap instead of FocusNode to select all ──
+  //       onTap: selectAllOnFocus
+  //           ? () {
+  //         controller.selection = TextSelection(
+  //           baseOffset: 0,
+  //           extentOffset: controller.text.length,
+  //         );
+  //       }
+  //           : null,
   //       decoration: InputDecoration(
   //         hintText: hint,
   //         hintStyle: TextStyle(color: Colors.grey[400], fontSize: 13),
@@ -1479,6 +2908,7 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
     int maxLines = 1,
     String? suffixText,
     bool selectAllOnFocus = false,
+    List<TextInputFormatter>? inputFormatters,
   }) {
     return Container(
       decoration: BoxDecoration(
@@ -1489,12 +2919,14 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
       child: TextField(
         controller: controller,
         keyboardType: maxLines > 1 ? TextInputType.multiline : keyboardType,
+        inputFormatters: inputFormatters,
         maxLines: null,
         minLines: maxLines,
         textInputAction: maxLines > 1
             ? TextInputAction.newline
             : TextInputAction.done,
         style: const TextStyle(fontSize: 13),
+
         // ── Use onTap instead of FocusNode to select all ──
         onTap: selectAllOnFocus
             ? () {
@@ -1504,13 +2936,22 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
           );
         }
             : null,
+
         decoration: InputDecoration(
           hintText: hint,
-          hintStyle: TextStyle(color: Colors.grey[400], fontSize: 13),
+          hintStyle: TextStyle(
+            color: Colors.grey[400],
+            fontSize: 13,
+          ),
           prefixIcon: Padding(
             padding: EdgeInsets.only(
-                bottom: maxLines > 1 ? (maxLines - 1) * 20 : 0),
-            child: Icon(icon, size: 18, color: Colors.grey[500]),
+              bottom: maxLines > 1 ? (maxLines - 1) * 20 : 0,
+            ),
+            child: Icon(
+              icon,
+              size: 18,
+              color: Colors.grey[500],
+            ),
           ),
           suffixText: suffixText,
           suffixStyle: TextStyle(
@@ -1519,8 +2960,10 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
             fontWeight: FontWeight.w500,
           ),
           border: InputBorder.none,
-          contentPadding:
-          const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+          contentPadding: const EdgeInsets.symmetric(
+            vertical: 12,
+            horizontal: 4,
+          ),
         ),
       ),
     );
@@ -1618,49 +3061,66 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
     final provider = context.watch<SalesOrderProvider>();
 
     return Scaffold(
+      // appBar: CommonAppBar(
+      //   title: "Visit Log",
+      //   automaticallyImplyLeading: true,
+      //   backgroundColor: AppColors.primaryColor,
+      //   actions: Consumer<SalesOrderProvider>(
+      //     builder: (context, provider, _) {
+      //       return Row(
+      //         mainAxisSize: MainAxisSize.min,
+      //         children: [
+      //           // ── Only show save/submit when on Visit Log tab ──
+      //           if (_currentIndex == 2) ...[
+      //
+      //             // 🆕 Re-open pending EEM submissions popup
+      //             IconButton(
+      //               tooltip: "Pending Submissions",
+      //               onPressed: () => _showUnsubmittedEEMsPopupIfNeeded(force: true),
+      //               icon: const Icon(Icons.notifications_active_outlined,
+      //                   color: Colors.white),
+      //             ),
+      //           // ── Save icon ───────────────────────────────────
+      //           IconButton(
+      //             tooltip: provider.eemCreated ? "Update Expenses" : "Save Expenses",
+      //             onPressed: provider.isEEMSaveLoading || provider.isEEMSubmitLoading
+      //                 ? null
+      //                 : () async {
       appBar: CommonAppBar(
-        title: "Visit Log",
+        // 🆕 Title changes based on active tab
+        title: switch (_currentIndex) {
+          0 => "Visits Report",
+          1 => "Checkin Log",
+          _ => "Visit Log", // index 2
+        },
         automaticallyImplyLeading: true,
         backgroundColor: AppColors.primaryColor,
-        actions: Consumer<SalesOrderProvider>(
+        actions: _currentIndex == 0
+        // 🆕 Reports tab → show the date filter icon
+            ? IconButton(
+          icon: const Icon(Icons.date_range, color: Colors.white),
+          onPressed: () => _reportScreenKey.currentState?.openDateFilter(),
+        )
+        // Existing Visit Log actions (Consumer with save/submit/notification icons)
+            : Consumer<SalesOrderProvider>(
           builder: (context, provider, _) {
             return Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // ── Only show save/submit when on Visit Log tab ──
                 if (_currentIndex == 2) ...[
-                // ── Save icon ───────────────────────────────────
-                IconButton(
-                  tooltip: provider.eemCreated ? "Update Expenses" : "Save Expenses",
-                  onPressed: provider.isEEMSaveLoading || provider.isEEMSubmitLoading
-                      ? null
-                      : () async {
-                    // ── Check in validation ───────────────────────
-                    showDialog(
-                      context: context,
-                      barrierDismissible: false,
-                      builder: (_) =>
-                      const Center(child: CircularProgressIndicator()),
-                    );
-
-                    final canSave = await provider.canCreateSiteVisit();
-
-                    if (mounted)
-                      Navigator.of(context, rootNavigator: true).pop();
-
-                    if (!canSave) {
-                      Fluttertoast.showToast(
-                        msg: "Please check in today before saving.",
-                        toastLength: Toast.LENGTH_LONG,
-                        backgroundColor: Colors.red.shade600,
-                        textColor: Colors.white,
-                      );
-                      return;
-                    }
-
+                  IconButton(
+                    tooltip: "Pending Submissions",
+                    onPressed: () => _showUnsubmittedEEMsPopupIfNeeded(force: true),
+                    icon: const Icon(Icons.notifications_active_outlined,
+                        color: Colors.white),
+                  ),
+                  IconButton(
+                    tooltip: provider.eemCreated ? "Update Expenses" : "Save Expenses",
+                    onPressed: provider.isEEMSaveLoading || provider.isEEMSubmitLoading
+                        ? null
+                        : () async {
                     // ── Start odometer validation ─────────────────
-                    final startOdometer = _startOdometer;
-                    if (startOdometer == null) {
+                    if (_startOdometer == null) {
                       Fluttertoast.showToast(
                         msg: "Please enter start odometer reading before saving.",
                         toastLength: Toast.LENGTH_LONG,
@@ -1675,7 +3135,6 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
 
                     if (!provider.eemCreated) {
                       final pos = await _getCurrentPosition();
-                      // After successful save, refresh expense rows to get server-assigned names
                       final ok = await provider.saveEEMExpenses(
                         expenses,
                         startOdometer: _startOdometer,
@@ -1685,14 +3144,15 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
                       );
 
                       if (ok) {
-                        // ── Fetch saved rows to get ERPNext-assigned row names ──
                         final eem = await provider.apiService
                             ?.fetchLatestUnsubmittedEEM(provider.eemEmployee!);
                         if (eem != null) {
                           final savedRows = List<Map<String, dynamic>>.from(
                               eem["employee_expense_tracking"] ?? []);
                           setState(() {
-                            for (int i = 0; i < savedRows.length && i < expenseRows.length; i++) {
+                            for (int i = 0;
+                            i < savedRows.length && i < expenseRows.length;
+                            i++) {
                               expenseRows[i]["name"] = savedRows[i]["name"];
                             }
                           });
@@ -1705,23 +3165,22 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
                             : "Failed to save expenses.",
                       );
                     } else {
-                      // After successful save, refresh expense rows to get server-assigned names
                       final ok = await provider.saveEEMExpenses(
                         expenses,
                         startOdometer: _startOdometer,
                         endOdometer: _endOdometer,
-
                       );
 
                       if (ok) {
-                        // ── Fetch saved rows to get ERPNext-assigned row names ──
                         final eem = await provider.apiService
                             ?.fetchLatestUnsubmittedEEM(provider.eemEmployee!);
                         if (eem != null) {
                           final savedRows = List<Map<String, dynamic>>.from(
                               eem["employee_expense_tracking"] ?? []);
                           setState(() {
-                            for (int i = 0; i < savedRows.length && i < expenseRows.length; i++) {
+                            for (int i = 0;
+                            i < savedRows.length && i < expenseRows.length;
+                            i++) {
                               expenseRows[i]["name"] = savedRows[i]["name"];
                             }
                           });
@@ -1757,40 +3216,10 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
                 if (provider.eemCreated)
                   IconButton(
                     tooltip: "Submit Expenses",
-
                     onPressed: provider.isEEMSubmitLoading || provider.isEEMSaveLoading
                         ? null
                         : () async {
-                      // ── Checkout validation (only for today's EEM) ────
-                      final eemDateStr = provider.eemDate ?? "";
-                      final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
-                      final isToday = eemDateStr == today;
-
-                      if (isToday) {
-                        showDialog(
-                          context: context,
-                          barrierDismissible: false,
-                          builder: (_) =>
-                          const Center(child: CircularProgressIndicator()),
-                        );
-
-                        final canStop = await provider.canStopTracking();
-
-                        if (mounted)
-                          Navigator.of(context, rootNavigator: true).pop();
-
-                        if (!canStop) {
-                          Fluttertoast.showToast(
-                            msg: "Please checkout before submitting.",
-                            toastLength: Toast.LENGTH_LONG,
-                            backgroundColor: Colors.red.shade600,
-                            textColor: Colors.white,
-                          );
-                          return;
-                        }
-                      }
-
-                      // ── End odometer validation ───────────────────────
+                      // ── End odometer validation ───────────────────
                       if (_endOdometer == null) {
                         Fluttertoast.showToast(
                           msg: "Please enter end odometer reading before submitting.",
@@ -1801,8 +3230,9 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
                         return;
                       }
 
-                      // ── Start odometer sanity check ───────────────────
-                      if (_startOdometer != null && _endOdometer! <= _startOdometer!) {
+                      // ── Start odometer sanity check ───────────────
+                      if (_startOdometer != null &&
+                          _endOdometer! <= _startOdometer!) {
                         Fluttertoast.showToast(
                           msg: "End odometer must be greater than start odometer.",
                           toastLength: Toast.LENGTH_LONG,
@@ -1812,7 +3242,7 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
                         return;
                       }
 
-                      // ── Confirm dialog ────────────────────────────────
+                      // ── Confirm dialog ────────────────────────────
                       final confirm = await _showConfirmDialog(
                         context: context,
                         title: "Submit Expenses",
@@ -1835,11 +3265,15 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
                           expenseRows.clear();
                           _addExpenseRow();
                           _startOdometer = null;
-                          _vehicleType = null;
                           _endOdometer = null;
+                          _canSubmit = false;
+                          eemName = null;
+                          eemDate = null;
                           _activeTab = 0;
+                          _vehicleType = null;
                         });
-                        Fluttertoast.showToast(msg: "Expenses submitted successfully!");
+                        Fluttertoast.showToast(
+                            msg: "Expenses submitted successfully!");
                       } else {
                         Fluttertoast.showToast(msg: "Failed to submit expenses.");
                       }
@@ -2015,8 +3449,8 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
                           Expanded(
                             child: GestureDetector(
                               onTap: () async {
-                                final value = await _showOdometerInputDialog(
-                                  title: "Edit Start Odometer",
+                                final value = await _showStartOdometerDialog(
+                                  // title: "Edit Start Odometer",
                                   hint: "e.g. 12500",
                                   initialValue: _startOdometer,
                                 );
@@ -2067,18 +3501,146 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
                               size: 16, color: Colors.grey.shade400),
                           const SizedBox(width: 10),
                         ],
+                        // if (_endOdometer != null)
+                        //   Expanded(
+                        //     child: GestureDetector(
+                        //       onTap: () async {
+                        //         final value = await _showOdometerInputDialog(
+                        //           title: "Edit End Odometer",
+                        //           hint: "e.g. 12800",
+                        //           initialValue: _endOdometer,
+                        //         );
+                        //         if (value != null) {
+                        //           if (_startOdometer != null &&
+                        //               value <= _startOdometer!) {
+                        //             Fluttertoast.showToast(
+                        //               msg: "End must be greater than start odometer.",
+                        //               backgroundColor: Colors.red.shade600,
+                        //               textColor: Colors.white,
+                        //             );
+                        //             return;
+                        //           }
+                        //           setState(() => _endOdometer = value);
+                        //         }
+                        //       },
+                        //       child: Container(
+                        //         padding: const EdgeInsets.symmetric(
+                        //             horizontal: 12, vertical: 10),
+                        //         decoration: BoxDecoration(
+                        //           color: Colors.orange.shade50,
+                        //           borderRadius: BorderRadius.circular(8),
+                        //           border: Border.all(color: Colors.orange.shade200),
+                        //         ),
+                        //         child: Row(
+                        //           children: [
+                        //             Icon(Icons.outlined_flag,
+                        //                 size: 14, color: Colors.orange.shade600),
+                        //             const SizedBox(width: 6),
+                        //             Expanded(
+                        //               child: Column(
+                        //                 crossAxisAlignment: CrossAxisAlignment.start,
+                        //                 children: [
+                        //                   Text("Finish",
+                        //                       style: TextStyle(
+                        //                           fontSize: 10,
+                        //                           color: Colors.orange.shade600,
+                        //                           fontWeight: FontWeight.w500)),
+                        //                   Text(
+                        //                       "${_endOdometer!.toStringAsFixed(0)} km",
+                        //                       style: TextStyle(
+                        //                           fontSize: 13,
+                        //                           color: Colors.orange.shade800,
+                        //                           fontWeight: FontWeight.w600)),
+                        //                 ],
+                        //               ),
+                        //             ),
+                        //             Icon(Icons.edit_outlined,
+                        //                 size: 13, color: Colors.orange.shade400),
+                        //           ],
+                        //         ),
+                        //       ),
+                        //     ),
+                        //   ),
                         if (_endOdometer != null)
                           Expanded(
                             child: GestureDetector(
+                              // onTap: () async {
+                              //   final result = await _showEndOdometerDialog(
+                              //     initialValue: _endOdometer,
+                              //     initialActualEndDistance: _actualEndDistance,  // ← pass
+                              //     initialEndNarration: _endNarration,
+                              //   );
+                              //   if (result != null) {
+                              //     if (_startOdometer != null &&
+                              //         result.odometer <= _startOdometer!) {
+                              //       Fluttertoast.showToast(
+                              //         msg: "End must be greater than start odometer.",
+                              //         backgroundColor: Colors.red.shade600,
+                              //         textColor: Colors.white,
+                              //       );
+                              //       return;
+                              //     }
+                              //
+                              //     showDialog(
+                              //       context: context,
+                              //       barrierDismissible: false,
+                              //       builder: (_) =>
+                              //       const Center(child: CircularProgressIndicator()),
+                              //     );
+                              //
+                              //     final pos = await _getCurrentPosition();
+                              //
+                              //     if (mounted)
+                              //       Navigator.of(context, rootNavigator: true).pop();
+                              //
+                              //     if (pos == null) {
+                              //       Fluttertoast.showToast(
+                              //         msg: "Could not fetch location. Please try again.",
+                              //         backgroundColor: Colors.red.shade600,
+                              //         textColor: Colors.white,
+                              //       );
+                              //       return;
+                              //     }
+                              //
+                              //     final provider =
+                              //     Provider.of<SalesOrderProvider>(context, listen: false);
+                              //
+                              //     final ok = await provider.updateEEMEnd(
+                              //       endOdometer: result.odometer,
+                              //       endLat: pos.latitude,
+                              //       endLong: pos.longitude,
+                              //       actualEndDistance: result.actualEndDistance,
+                              //       endNarration: result.endNarration,
+                              //     );
+                              //
+                              //     if (ok) {
+                              //       setState(() {
+                              //         _endOdometer = result.odometer;
+                              //         _actualEndDistance = result.actualEndDistance;  // ← update
+                              //         _endNarration = result.endNarration;            // ← update
+                              //       });                              Fluttertoast.showToast(
+                              //         msg: "End updated successfully!",
+                              //         backgroundColor: Colors.green.shade600,
+                              //         textColor: Colors.white,
+                              //       );
+                              //     } else {
+                              //       Fluttertoast.showToast(
+                              //         msg: "Failed to update end. Please try again.",
+                              //         backgroundColor: Colors.red.shade600,
+                              //         textColor: Colors.white,
+                              //       );
+                              //     }
+                              //   }
+                              // },
                               onTap: () async {
-                                final value = await _showOdometerInputDialog(
-                                  title: "Edit End Odometer",
-                                  hint: "e.g. 12800",
+                                final result = await _showEndOdometerDialog(
                                   initialValue: _endOdometer,
+                                  initialActualEndDistance: _actualEndDistance,
+                                  initialEndNarration: _endNarration,
                                 );
-                                if (value != null) {
+                                if (result != null) {
                                   if (_startOdometer != null &&
-                                      value <= _startOdometer!) {
+                                      result.odometer! <= _startOdometer!) {
                                     Fluttertoast.showToast(
                                       msg: "End must be greater than start odometer.",
                                       backgroundColor: Colors.red.shade600,
@@ -2086,7 +3648,69 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
                                     );
                                     return;
                                   }
-                                  setState(() => _endOdometer = value);
+
+                                  // ── Check if EEM is today's ─────────────────────
+                                  final provider =
+                                  Provider.of<SalesOrderProvider>(context, listen: false);
+                                  final eemDateStr = provider.eemDate ?? "";
+                                  final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+                                  final isToday = eemDateStr == today;
+
+                                  double? endLat;
+                                  double? endLong;
+
+                                  if (isToday) {
+                                    showDialog(
+                                      context: context,
+                                      barrierDismissible: false,
+                                      builder: (_) =>
+                                      const Center(child: CircularProgressIndicator()),
+                                    );
+
+                                    final pos = await _getCurrentPosition();
+
+                                    if (mounted)
+                                      Navigator.of(context, rootNavigator: true).pop();
+
+                                    if (pos == null) {
+                                      Fluttertoast.showToast(
+                                        msg: "Could not fetch location. Please try again.",
+                                        backgroundColor: Colors.red.shade600,
+                                        textColor: Colors.white,
+                                      );
+                                      return;
+                                    }
+
+                                    endLat = pos.latitude;
+                                    endLong = pos.longitude;
+                                  }
+
+                                  final ok = await provider.updateEEMEnd(
+                                    endOdometer: result.odometer,
+                                    endLat: endLat ?? 0,
+                                    endLong: endLong ?? 0,
+                                    actualEndDistance: result.actualEndDistance,
+                                    endNarration: result.endNarration,
+                                  );
+
+                                  if (ok) {
+                                    setState(() {
+                                      _endOdometer = result.odometer;
+                                      _actualEndDistance = result.actualEndDistance;
+                                      _endNarration = result.endNarration;
+                                    });
+                                    Fluttertoast.showToast(
+                                      msg: "End updated successfully!",
+                                      backgroundColor: Colors.green.shade600,
+                                      textColor: Colors.white,
+                                    );
+                                  } else {
+                                    Fluttertoast.showToast(
+                                      msg: "Failed to update end. Please try again.",
+                                      backgroundColor: Colors.red.shade600,
+                                      textColor: Colors.white,
+                                    );
+                                  }
                                 }
                               },
                               child: Container(
@@ -2131,44 +3755,214 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
                         if (_endOdometer == null)
                           Expanded(
                             child: ElevatedButton.icon(
-                              onPressed:
-                              (provider.isEEMSaveLoading || provider.isEEMEndLoading)
+                              // onPressed:
+                              // (provider.isEEMSaveLoading || provider.isEEMEndLoading)
+                              //     ? null
+                              //     : () async {
+                              //   final isStart = _startOdometer == null;
+                              //
+                              //   showDialog(
+                              //     context: context,
+                              //     barrierDismissible: false,
+                              //     builder: (_) => const Center(
+                              //         child: CircularProgressIndicator()),
+                              //   );
+                              //
+                              //   bool canProceed;
+                              //   if (isStart) {
+                              //     canProceed = await provider.canCreateSiteVisit();
+                              //   } else {
+                              //     canProceed = await provider.canStopTracking();
+                              //   }
+                              //
+                              //   if (mounted)
+                              //     Navigator.of(context, rootNavigator: true).pop();
+                              //
+                              //   if (!canProceed) {
+                              //     Fluttertoast.showToast(
+                              //       msg: isStart
+                              //           ? "Please check in today before starting."
+                              //           : "Please check out before ending.",
+                              //       toastLength: Toast.LENGTH_LONG,
+                              //       backgroundColor: Colors.red.shade600,
+                              //       textColor: Colors.white,
+                              //     );
+                              //     return;
+                              //   }
+                              //
+                              //   if (isStart) {
+                              //     // ── Step 0: Check if location services are enabled ──
+                              //     bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+                              //     if (!serviceEnabled) {
+                              //       final shouldOpenSettings = await showDialog<bool>(
+                              //         context: context,
+                              //         barrierDismissible: false,
+                              //         builder: (ctx) => AlertDialog(
+                              //           shape: RoundedRectangleBorder(
+                              //               borderRadius: BorderRadius.circular(16)),
+                              //           title: Row(
+                              //             children: [
+                              //               Icon(Icons.location_off, color: Colors.red.shade600),
+                              //               const SizedBox(width: 8),
+                              //               const Text("Location Disabled",
+                              //                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                              //             ],
+                              //           ),
+                              //           content: const Text(
+                              //             "Please turn on your device's location services to start tracking.",
+                              //           ),
+                              //           actions: [
+                              //             TextButton(
+                              //               onPressed: () => Navigator.pop(ctx, false),
+                              //               child: const Text("Cancel",
+                              //                   style: TextStyle(color: Colors.grey)),
+                              //             ),
+                              //             ElevatedButton(
+                              //               style: ElevatedButton.styleFrom(
+                              //                 backgroundColor: AppColors.primaryColor,
+                              //                 shape: RoundedRectangleBorder(
+                              //                     borderRadius: BorderRadius.circular(10)),
+                              //               ),
+                              //               onPressed: () => Navigator.pop(ctx, true),
+                              //               child: const Text("Open Settings",
+                              //                   style: TextStyle(color: Colors.white)),
+                              //             ),
+                              //           ],
+                              //         ),
+                              //       );
+                              //
+                              //       if (shouldOpenSettings == true) {
+                              //         await Geolocator.openLocationSettings();
+                              //       }
+                              //       return; // stop here regardless — user must retry after enabling
+                              //     }
+                              //     // // ── Step 1: Ask vehicle type first ────────
+                              //     // final vehicleType = await _showVehicleTypeDialog();
+                              //     // if (vehicleType == null) return; // cancelled
+                              //     final vehicleType = await _showVehicleTypeDialog();
+                              //     if (vehicleType == null) return;
+                              //
+                              //     setState(() {
+                              //       _vehicleType = vehicleType;
+                              //     });
+                              //
+                              //     // ── Step 2: Ask start odometer ────────────
+                              //     final value = await _showOdometerInputDialog(
+                              //       title: "Start Odometer",
+                              //       hint: "e.g. 12500",
+                              //     );
+                              //
+                              //     if (value == null) return;
+                              //
+                              //     setState(() => _startOdometer = value);
+                              //
+                              //     final pos = await _getCurrentPosition();
+                              //     final expenses = _collectExpenses();
+                              //     final startTimeStr =
+                              //     DateFormat('yyyy-MM-dd HH:mm:ss')
+                              //         .format(DateTime.now());
+                              //
+                              //     final ok = await provider.saveEEMExpenses(
+                              //       expenses,
+                              //       startOdometer: value,
+                              //       startTime: startTimeStr,
+                              //       startLat: pos?.latitude,
+                              //       startLong: pos?.longitude,
+                              //       vehicleType: vehicleType,  // ← added
+                              //     );
+                              //
+                              //     Fluttertoast.showToast(
+                              //       msg: ok
+                              //           ? "Started successfully!"
+                              //           : "Failed to start. Please try again.",
+                              //       backgroundColor: ok
+                              //           ? Colors.green.shade600
+                              //           : Colors.red.shade600,
+                              //       textColor: Colors.white,
+                              //     );
+                              //
+                              //     if (!ok) {
+                              //       setState(() {
+                              //         _startOdometer = null;
+                              //         _vehicleType = null;
+                              //       });
+                              //     }
+                              //   } else {
+                              //     // ── End flow ───────────────────────────────
+                              //     final value = await _showOdometerInputDialog(
+                              //       title: "End Odometer",
+                              //       hint: "e.g. 12800",
+                              //       initialValue: _startOdometer,
+                              //     );
+                              //
+                              //     if (value == null) return;
+                              //
+                              //     if (_startOdometer != null &&
+                              //         value <= _startOdometer!) {
+                              //       Fluttertoast.showToast(
+                              //         msg:
+                              //         "End must be greater than start odometer.",
+                              //         backgroundColor: Colors.red.shade600,
+                              //         textColor: Colors.white,
+                              //       );
+                              //       return;
+                              //     }
+                              //
+                              //     showDialog(
+                              //       context: context,
+                              //       barrierDismissible: false,
+                              //       builder: (_) => const Center(
+                              //           child: CircularProgressIndicator()),
+                              //     );
+                              //
+                              //     final pos = await _getCurrentPosition();
+                              //
+                              //     if (mounted)
+                              //       Navigator.of(context, rootNavigator: true)
+                              //           .pop();
+                              //
+                              //     if (pos == null) {
+                              //       Fluttertoast.showToast(
+                              //         msg:
+                              //         "Could not fetch location. Please try again.",
+                              //         backgroundColor: Colors.red.shade600,
+                              //         textColor: Colors.white,
+                              //       );
+                              //       return;
+                              //     }
+                              //
+                              //     final ok = await provider.updateEEMEnd(
+                              //       endOdometer: value,
+                              //       endLat: pos.latitude,
+                              //       endLong: pos.longitude,
+                              //     );
+                              //
+                              //     if (ok) {
+                              //       setState(() => _endOdometer = value);
+                              //       Fluttertoast.showToast(
+                              //         msg: "End recorded successfully!",
+                              //         backgroundColor: Colors.green.shade600,
+                              //         textColor: Colors.white,
+                              //       );
+                              //     } else {
+                              //       Fluttertoast.showToast(
+                              //         msg:
+                              //         "Failed to record end. Please try again.",
+                              //         backgroundColor: Colors.red.shade600,
+                              //         textColor: Colors.white,
+                              //       );
+                              //     }
+                              //   }
+                              // },
+                              onPressed: (provider.isEEMSaveLoading || provider.isEEMEndLoading)
                                   ? null
                                   : () async {
                                 final isStart = _startOdometer == null;
 
-                                showDialog(
-                                  context: context,
-                                  barrierDismissible: false,
-                                  builder: (_) => const Center(
-                                      child: CircularProgressIndicator()),
-                                );
-
-                                bool canProceed;
                                 if (isStart) {
-                                  canProceed = await provider.canCreateSiteVisit();
-                                } else {
-                                  canProceed = await provider.canStopTracking();
-                                }
-
-                                if (mounted)
-                                  Navigator.of(context, rootNavigator: true).pop();
-
-                                if (!canProceed) {
-                                  Fluttertoast.showToast(
-                                    msg: isStart
-                                        ? "Please check in today before starting."
-                                        : "Please check out before ending.",
-                                    toastLength: Toast.LENGTH_LONG,
-                                    backgroundColor: Colors.red.shade600,
-                                    textColor: Colors.white,
-                                  );
-                                  return;
-                                }
-
-                                if (isStart) {
-                                  // ── Step 0: Check if location services are enabled ──
-                                  bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+                                  // ── Check location service ────────────────
+                                  bool serviceEnabled =
+                                  await Geolocator.isLocationServiceEnabled();
                                   if (!serviceEnabled) {
                                     final shouldOpenSettings = await showDialog<bool>(
                                       context: context,
@@ -2178,10 +3972,13 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
                                             borderRadius: BorderRadius.circular(16)),
                                         title: Row(
                                           children: [
-                                            Icon(Icons.location_off, color: Colors.red.shade600),
+                                            Icon(Icons.location_off,
+                                                color: Colors.red.shade600),
                                             const SizedBox(width: 8),
                                             const Text("Location Disabled",
-                                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                                                style: TextStyle(
+                                                    fontSize: 16,
+                                                    fontWeight: FontWeight.bold)),
                                           ],
                                         ),
                                         content: const Text(
@@ -2206,36 +4003,28 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
                                         ],
                                       ),
                                     );
-
                                     if (shouldOpenSettings == true) {
                                       await Geolocator.openLocationSettings();
                                     }
-                                    return; // stop here regardless — user must retry after enabling
+                                    return;
                                   }
-                                  // // ── Step 1: Ask vehicle type first ────────
-                                  // final vehicleType = await _showVehicleTypeDialog();
-                                  // if (vehicleType == null) return; // cancelled
+
+                                  // ── Vehicle type ──────────────────────────
                                   final vehicleType = await _showVehicleTypeDialog();
                                   if (vehicleType == null) return;
 
-                                  setState(() {
-                                    _vehicleType = vehicleType;
-                                  });
-
-                                  // ── Step 2: Ask start odometer ────────────
-                                  final value = await _showOdometerInputDialog(
-                                    title: "Start Odometer",
+                                  // ── Start odometer ────────────────────────
+                                  final value = await _showStartOdometerDialog(
+                                    // title: "Start Odometer",
                                     hint: "e.g. 12500",
                                   );
-
                                   if (value == null) return;
 
                                   setState(() => _startOdometer = value);
 
                                   final pos = await _getCurrentPosition();
                                   final expenses = _collectExpenses();
-                                  final startTimeStr =
-                                  DateFormat('yyyy-MM-dd HH:mm:ss')
+                                  final startTimeStr = DateFormat('yyyy-MM-dd HH:mm:ss')
                                       .format(DateTime.now());
 
                                   final ok = await provider.saveEEMExpenses(
@@ -2244,77 +4033,190 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
                                     startTime: startTimeStr,
                                     startLat: pos?.latitude,
                                     startLong: pos?.longitude,
-                                    vehicleType: vehicleType,  // ← added
+                                    vehicleType: vehicleType,
                                   );
 
                                   Fluttertoast.showToast(
                                     msg: ok
                                         ? "Started successfully!"
                                         : "Failed to start. Please try again.",
-                                    backgroundColor: ok
-                                        ? Colors.green.shade600
-                                        : Colors.red.shade600,
+                                    backgroundColor:
+                                    ok ? Colors.green.shade600 : Colors.red.shade600,
                                     textColor: Colors.white,
                                   );
 
-                                  if (!ok) {
-                                    setState(() {
-                                      _startOdometer = null;
-                                      _vehicleType = null;
-                                    });
-                                  }
+                                  if (!ok) setState(() => _startOdometer = null);
                                 } else {
-                                  // ── End flow ───────────────────────────────
-                                  final value = await _showOdometerInputDialog(
-                                    title: "End Odometer",
-                                    hint: "e.g. 12800",
+                                //   // ── End odometer ──────────────────────────
+                                //   final value = await _showEndOdometerDialog(
+                                //     // title: "End Odometer",
+                                //     // hint: "e.g. 12800",
+                                //     initialValue: _startOdometer,
+                                //   );
+                                //   if (value == null) return;
+                                //
+                                //   if (_startOdometer != null && value <= _startOdometer!) {
+                                //     Fluttertoast.showToast(
+                                //       msg: "End must be greater than start odometer.",
+                                //       backgroundColor: Colors.red.shade600,
+                                //       textColor: Colors.white,
+                                //     );
+                                //     return;
+                                //   }
+                                //
+                                //   showDialog(
+                                //     context: context,
+                                //     barrierDismissible: false,
+                                //     builder: (_) =>
+                                //     const Center(child: CircularProgressIndicator()),
+                                //   );
+                                //
+                                //   final pos = await _getCurrentPosition();
+                                //
+                                //   if (mounted)
+                                //     Navigator.of(context, rootNavigator: true).pop();
+                                //
+                                //   if (pos == null) {
+                                //     Fluttertoast.showToast(
+                                //       msg: "Could not fetch location. Please try again.",
+                                //       backgroundColor: Colors.red.shade600,
+                                //       textColor: Colors.white,
+                                //     );
+                                //     return;
+                                //   }
+                                //
+                                //   final ok = await provider.updateEEMEnd(
+                                //     endOdometer: value,
+                                //     endLat: pos.latitude,
+                                //     endLong: pos.longitude,
+                                //   );
+                                //
+                                //   if (ok) {
+                                //     setState(() => _endOdometer = value);
+                                //     Fluttertoast.showToast(
+                                //       msg: "End recorded successfully!",
+                                //       backgroundColor: Colors.green.shade600,
+                                //       textColor: Colors.white,
+                                //     );
+                                //   } else {
+                                //     Fluttertoast.showToast(
+                                //       msg: "Failed to record end. Please try again.",
+                                //       backgroundColor: Colors.red.shade600,
+                                //       textColor: Colors.white,
+                                //     );
+                                //   }
+                                // }
+                                  // ── End odometer ──────────────────────────────
+                                  final result = await _showEndOdometerDialog(
                                     initialValue: _startOdometer,
                                   );
-
-                                  if (value == null) return;
+                                  if (result == null) return;
 
                                   if (_startOdometer != null &&
-                                      value <= _startOdometer!) {
+                                      result.odometer! <= _startOdometer!) {
                                     Fluttertoast.showToast(
-                                      msg:
-                                      "End must be greater than start odometer.",
+                                      msg: "End must be greater than start odometer.",
                                       backgroundColor: Colors.red.shade600,
                                       textColor: Colors.white,
                                     );
                                     return;
                                   }
+                                //
+                                //   showDialog(
+                                //     context: context,
+                                //     barrierDismissible: false,
+                                //     builder: (_) =>
+                                //     const Center(child: CircularProgressIndicator()),
+                                //   );
+                                //
+                                //   final pos = await _getCurrentPosition();
+                                //
+                                //   if (mounted)
+                                //     Navigator.of(context, rootNavigator: true).pop();
+                                //
+                                //   if (pos == null) {
+                                //     Fluttertoast.showToast(
+                                //       msg: "Could not fetch location. Please try again.",
+                                //       backgroundColor: Colors.red.shade600,
+                                //       textColor: Colors.white,
+                                //     );
+                                //     return;
+                                //   }
+                                //
+                                //   final ok = await provider.updateEEMEnd(
+                                //     endOdometer: result.odometer,
+                                //     endLat: pos.latitude,
+                                //     endLong: pos.longitude,
+                                //     actualEndDistance: result.actualEndDistance,  // ← new
+                                //     endNarration: result.endNarration,            // ← new
+                                //   );
+                                //
+                                //   if (ok) {
+                                //     setState(() {
+                                //       _endOdometer = result.odometer;
+                                //       _actualEndDistance = result.actualEndDistance;  // ← store
+                                //       _endNarration = result.endNarration;            // ← store
+                                //     });                                    Fluttertoast.showToast(
+                                //       msg: "End recorded successfully!",
+                                //       backgroundColor: Colors.green.shade600,
+                                //       textColor: Colors.white,
+                                //     );
+                                //   } else {
+                                //     Fluttertoast.showToast(
+                                //       msg: "Failed to record end. Please try again.",
+                                //       backgroundColor: Colors.red.shade600,
+                                //       textColor: Colors.white,
+                                //     );
+                                //   }
+                                // }
+                                  // ── Check if EEM is today's ───────────────────────
+                                  final eemDateStr = provider.eemDate ?? "";
+                                  final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+                                  final isToday = eemDateStr == today;
 
-                                  showDialog(
-                                    context: context,
-                                    barrierDismissible: false,
-                                    builder: (_) => const Center(
-                                        child: CircularProgressIndicator()),
-                                  );
+                                  double? endLat;
+                                  double? endLong;
 
-                                  final pos = await _getCurrentPosition();
-
-                                  if (mounted)
-                                    Navigator.of(context, rootNavigator: true)
-                                        .pop();
-
-                                  if (pos == null) {
-                                    Fluttertoast.showToast(
-                                      msg:
-                                      "Could not fetch location. Please try again.",
-                                      backgroundColor: Colors.red.shade600,
-                                      textColor: Colors.white,
+                                  if (isToday) {
+                                    showDialog(
+                                      context: context,
+                                      barrierDismissible: false,
+                                      builder: (_) =>
+                                      const Center(child: CircularProgressIndicator()),
                                     );
-                                    return;
+
+                                    final pos = await _getCurrentPosition();
+
+                                    if (mounted)
+                                      Navigator.of(context, rootNavigator: true).pop();
+
+                                    if (pos == null) {
+                                      Fluttertoast.showToast(
+                                        msg: "Could not fetch location. Please try again.",
+                                        backgroundColor: Colors.red.shade600,
+                                        textColor: Colors.white,
+                                      );
+                                      return;
+                                    }
+
+                                    endLat = pos.latitude;
+                                    endLong = pos.longitude;
                                   }
 
                                   final ok = await provider.updateEEMEnd(
-                                    endOdometer: value,
-                                    endLat: pos.latitude,
-                                    endLong: pos.longitude,
+                                    endOdometer: result.odometer,
+                                    endLat: endLat ?? 0,
+                                    endLong: endLong ?? 0,
+                                    actualEndDistance: result.actualEndDistance,
+                                    endNarration: result.endNarration,
                                   );
 
                                   if (ok) {
-                                    setState(() => _endOdometer = value);
+                                    setState(() {
+                                      _endOdometer = result.odometer;
+                                      _actualEndDistance = result.actualEndDistance;
+                                      _endNarration = result.endNarration;
+                                    });
                                     Fluttertoast.showToast(
                                       msg: "End recorded successfully!",
                                       backgroundColor: Colors.green.shade600,
@@ -2322,8 +4224,7 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
                                     );
                                   } else {
                                     Fluttertoast.showToast(
-                                      msg:
-                                      "Failed to record end. Please try again.",
+                                      msg: "Failed to record end. Please try again.",
                                       backgroundColor: Colors.red.shade600,
                                       textColor: Colors.white,
                                     );
@@ -2586,38 +4487,66 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
                       tooltip: "Create Site Visit",
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
+                      // onPressed: () async {
+                      //   final provider =
+                      //   Provider.of<SalesOrderProvider>(
+                      //     context,
+                      //     listen: false,
+                      //   );
+                      //
+                      //   showDialog(
+                      //     context: context,
+                      //     barrierDismissible: false,
+                      //     builder: (_) =>
+                      //     const Center(
+                      //       child: CircularProgressIndicator(),
+                      //     ),
+                      //   );
+                      //
+                      //   final canCreate =
+                      //   await provider.canCreateSiteVisit();
+                      //
+                      //   if (mounted) {
+                      //     Navigator.of(
+                      //       context,
+                      //       rootNavigator: true,
+                      //     ).pop();
+                      //   }
+                      //
+                      //   if (!canCreate) {
+                      //     Fluttertoast.showToast(
+                      //       msg:
+                      //       "Please check in today before creating a site visit.",
+                      //       toastLength: Toast.LENGTH_LONG,
+                      //       backgroundColor: Colors.red,
+                      //       textColor: Colors.white,
+                      //     );
+                      //     return;
+                      //   }
+                      //
+                      //   _showCreateSiteVisitDialog();
+                      // },
                       onPressed: () async {
                         final provider =
-                        Provider.of<SalesOrderProvider>(
-                          context,
-                          listen: false,
-                        );
+                        Provider.of<SalesOrderProvider>(context, listen: false);
 
-                        showDialog(
-                          context: context,
-                          barrierDismissible: false,
-                          builder: (_) =>
-                          const Center(
-                            child: CircularProgressIndicator(),
-                          ),
-                        );
-
-                        final canCreate =
-                        await provider.canCreateSiteVisit();
-
-                        if (mounted) {
-                          Navigator.of(
-                            context,
-                            rootNavigator: true,
-                          ).pop();
+                        // ── Must have started odometer (EEM created) ──────
+                        if (!provider.eemCreated || provider.eemDocName == null) {
+                          Fluttertoast.showToast(
+                            msg: "Please start the odometer before creating a site visit.",
+                            toastLength: Toast.LENGTH_LONG,
+                            backgroundColor: Colors.red.shade600,
+                            textColor: Colors.white,
+                          );
+                          return;
                         }
 
-                        if (!canCreate) {
+                        // ── Must not have ended odometer ──────────────────
+                        if (_endOdometer != null) {
                           Fluttertoast.showToast(
-                            msg:
-                            "Please check in today before creating a site visit.",
+                            msg: "Site visits cannot be created after ending the odometer.",
                             toastLength: Toast.LENGTH_LONG,
-                            backgroundColor: Colors.red,
+                            backgroundColor: Colors.red.shade600,
                             textColor: Colors.white,
                           );
                           return;
@@ -3247,197 +5176,7 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
     }
   }
 
-//   Widget _expenseRow(int index) {
-//     final provider = Provider.of<SalesOrderProvider>(context, listen: false);
-//     final amount = expenseRows[index]["amount"]?.text ?? "";
-//     final hasAmount = amount.isNotEmpty && double.tryParse(amount) != null;
-//
-//     return Padding(
-//       padding: const EdgeInsets.symmetric(vertical: 2),
-//       child: Column(
-//         children: [
-//           Row(
-//             crossAxisAlignment: CrossAxisAlignment.center,
-//             children: [
-//               // ── Expense Type Dropdown ───────────────────────
-//               Expanded(
-//                 flex: 2,
-//                 child: FutureBuilder<List<String>>(
-//                   future: provider.fetchExpenseTypes(""),
-//                   builder: (context, snapshot) {
-//                     if (!snapshot.hasData) {
-//                       return const SizedBox(
-//                           height: 30,
-//                           child: Center(
-//                               child: CircularProgressIndicator(
-//                                   strokeWidth: 1)));
-//                     }
-//
-//                     final list = snapshot.data!;
-//
-//                     return DropdownButtonFormField<String>(
-//                       isDense: true,
-//                       isExpanded: true,
-//                       value: expenseRows[index]["type"]!.text.isNotEmpty
-//                           ? expenseRows[index]["type"]!.text
-//                           : null,
-//                       items: list.map((type) {
-//                         return DropdownMenuItem(
-//                           value: type,
-//                           child: Text(
-//                             type,
-//                             style: const TextStyle(fontSize: 13),
-//                             overflow: TextOverflow.ellipsis,
-//                             maxLines: 1,
-//                           ),
-//                         );
-//                       }).toList(),
-//                       decoration: const InputDecoration(
-//                         hintText: "Type",
-//                         isDense: true,
-//                         contentPadding: EdgeInsets.symmetric(
-//                             vertical: 4, horizontal: 0),
-//                         border: UnderlineInputBorder(),
-//                       ),
-//                       onChanged: (v) async {
-//                         setState(() {
-//                           expenseRows[index]["type"]?.text = v ?? "";
-//                         });
-//                         // ── Show amount dialog immediately ──
-//                         if (v != null && v.isNotEmpty) {
-//                           await _showAmountDialog(index, v);
-//                         }
-//                       },
-//                     );
-//                   },
-//                 ),
-//               ),
-//
-//               const SizedBox(width: 8),
-//
-//               // ── Amount display chip (tappable to edit) ──────
-// // ── Amount display (tappable to edit) ──────────
-//               Expanded(
-//                 flex: 1,
-//                 child: GestureDetector(
-//                   onTap: () {
-//                     final type = expenseRows[index]["type"]?.text ?? "";
-//                     if (type.isEmpty) {
-//                       Fluttertoast.showToast(
-//                           msg: "Please select an expense type first.");
-//                       return;
-//                     }
-//                     _showAmountDialog(index, type);
-//                   },
-//                   child: InputDecorator(
-//                     decoration: const InputDecoration(
-//                       hintText: "₹:",
-//                       isDense: true,
-//                       contentPadding: EdgeInsets.symmetric(vertical: 4),
-//                       border: UnderlineInputBorder(),
-//                     ),
-//                     child: Text(
-//                       hasAmount ? "₹$amount" : "",
-//                       style: const TextStyle(fontSize: 13),
-//                     ),
-//                   ),
-//                 ),
-//               ),
-//
-//               const SizedBox(width: 6),
-//
-//               // ── File Attachment Icon ─────────────────────────
-//               Consumer<SalesOrderProvider>(
-//                 builder: (context, provider, _) {
-//                   final hasAttachment =
-//                       expenseRows[index]["attachment"] != null ||
-//                           expenseRows[index]["attachmentFile"] != null;
-//
-//                   return InkWell(
-//                     onTap: provider.isUploadingFile
-//                         ? null
-//                         : () async {
-//                       await _handleFileAttachment(index, provider);
-//                     },
-//                     child: Padding(
-//                       padding: const EdgeInsets.all(4),
-//                       child: provider.isUploadingFile
-//                           ? const SizedBox(
-//                         width: 16,
-//                         height: 16,
-//                         child: CircularProgressIndicator(
-//                             strokeWidth: 2),
-//                       )
-//                           : Icon(
-//                         hasAttachment
-//                             ? Icons.attach_file
-//                             : Icons.attach_file_outlined,
-//                         size: 20,
-//                         color: hasAttachment
-//                             ? AppColors.primaryColor
-//                             : Colors.grey,
-//                       ),
-//                     ),
-//                   );
-//                 },
-//               ),
-//
-//               const SizedBox(width: 2),
-//
-//               // ── Delete Icon ──────────────────────────────────
-//               InkWell(
-//                 onTap: () {
-//                   if (expenseRows.length > 1) {
-//                     _removeExpenseRow(index);
-//                   }
-//                 },
-//                 child: const Padding(
-//                   padding: EdgeInsets.all(4),
-//                   child: Icon(Icons.close, size: 16, color: Colors.red),
-//                 ),
-//               ),
-//             ],
-//           ),
-//
-//           // ── Attachment name ──────────────────────────────────
-//           if (expenseRows[index]["attachmentFile"] != null ||
-//               expenseRows[index]["attachment"] != null)
-//             Padding(
-//               padding: const EdgeInsets.only(top: 4, left: 4),
-//               child: Row(
-//                 children: [
-//                   Expanded(
-//                     child: Text(
-//                       _getAttachmentName(index),
-//                       style: const TextStyle(
-//                         fontSize: 11,
-//                         color: Colors.grey,
-//                         fontStyle: FontStyle.italic,
-//                       ),
-//                       maxLines: 1,
-//                       overflow: TextOverflow.ellipsis,
-//                     ),
-//                   ),
-//                   InkWell(
-//                     onTap: () {
-//                       setState(() {
-//                         expenseRows[index]["attachment"] = null;
-//                         expenseRows[index]["attachmentFile"] = null;
-//                       });
-//                     },
-//                     child: const Padding(
-//                       padding: EdgeInsets.all(2),
-//                       child:
-//                       Icon(Icons.close, size: 12, color: Colors.red),
-//                     ),
-//                   ),
-//                 ],
-//               ),
-//             ),
-//         ],
-//       ),
-//     );
-//   }
+
   Widget _expenseRow(int index) {
     final provider =
     Provider.of<SalesOrderProvider>(context, listen: false);
@@ -3740,14 +5479,23 @@ class _ExecutiveTrackerScreenState extends State<ExecutiveTrackerScreen> {
   }
 }
 
+// class _CustomerSearchField extends StatefulWidget {
+//   final ValueChanged<String> onSelected;
+//   final String initialValue;
+//   const _CustomerSearchField({
+//     required this.onSelected,
+//     this.initialValue = "",
+//   });
 class _CustomerSearchField extends StatefulWidget {
   final ValueChanged<String> onSelected;
+  final ValueChanged<Data?>? onCustomerSelected;
   final String initialValue;
+
   const _CustomerSearchField({
     required this.onSelected,
+    this.onCustomerSelected,
     this.initialValue = "",
   });
-
   @override
   State<_CustomerSearchField> createState() => _CustomerSearchFieldState();
 }
@@ -3909,26 +5657,58 @@ class _CustomerSearchFieldState extends State<_CustomerSearchField> {
     });
   }
 
+  // void _selectCustomer(Data customer) {
+  //   final name = customer.name ?? "";
+  //   setState(() {
+  //     _selectedCustomer = name;
+  //     _searchController.text = name;
+  //     _showDropdown = false;
+  //     _results = [];
+  //   });
+  //   _focusNode.unfocus();
+  //   widget.onSelected(name);
+  // }
   void _selectCustomer(Data customer) {
     final name = customer.name ?? "";
+
     setState(() {
       _selectedCustomer = name;
       _searchController.text = name;
       _showDropdown = false;
       _results = [];
     });
-    _focusNode.unfocus();
-    widget.onSelected(name);
-  }
 
+    _focusNode.unfocus();
+
+    // Existing callback
+    widget.onSelected(name);
+
+    // New callback with complete customer details
+    widget.onCustomerSelected?.call(customer);
+  }
+  // void _clearSelection() {
+  //   setState(() {
+  //     _selectedCustomer = null;
+  //     _searchController.clear();
+  //     _showDropdown = _isNearbyMode && _nearbyCustomers.isNotEmpty;
+  //     _results = _isNearbyMode ? _nearbyCustomers : [];
+  //   });
+  //   widget.onSelected("");
+  // }
   void _clearSelection() {
     setState(() {
       _selectedCustomer = null;
       _searchController.clear();
-      _showDropdown = _isNearbyMode && _nearbyCustomers.isNotEmpty;
-      _results = _isNearbyMode ? _nearbyCustomers : [];
+      _showDropdown =
+          _isNearbyMode && _nearbyCustomers.isNotEmpty;
+      _results =
+      _isNearbyMode ? _nearbyCustomers : [];
     });
+
     widget.onSelected("");
+
+    // Clear customer details in parent
+    widget.onCustomerSelected?.call(null);
   }
 
   // ── Toggle nearby / all ───────────────────────────────────────────────
@@ -4327,4 +6107,16 @@ class _ModeChip extends StatelessWidget {
       ),
     );
   }
+}
+
+class _EndOdometerResult {
+  final double? odometer;
+  final double? actualEndDistance;
+  final String? endNarration;
+
+  _EndOdometerResult({
+    this.odometer,
+    this.actualEndDistance,
+    this.endNarration,
+  });
 }

@@ -1,4 +1,4 @@
-name: sales_ordering_app
+name: mobibiz
 description: "A new Flutter project."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.10.0+111
+version: 1.10.0+140
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -49,10 +49,12 @@ dependencies:
   custom_continer: ^0.0.2
 #  fluttertoast: ^8.2.9
   fluttertoast: ^8.2.12
-
+  #database sqlite
+  sqflite: ^2.3.3
+  path: ^1.9.0
+  connectivity_plus: ^6.0.5
 #  package_info_plus: ^4.0.2
   package_info_plus: ^8.3.0
-
   flutter_map: ^7.0.2
   latlong2: ^0.9.1
   geolocator: ^10.1.0

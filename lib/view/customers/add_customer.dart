@@ -565,7 +565,7 @@ ${countryController.text}
                       children: [
                         TileLayer(
                           urlTemplate: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-                          userAgentPackageName: 'com.example.sales_ordering_app',
+                          userAgentPackageName: 'com.turqosoft.mobibiz',
                         ),
                         MarkerLayer(
                           markers: [

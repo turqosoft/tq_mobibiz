@@ -2,11 +2,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:provider/provider.dart';
-import 'package:sales_ordering_app/provider/provider.dart';
-import 'package:sales_ordering_app/utils/app_colors.dart';
-import 'package:sales_ordering_app/utils/common/common_widgets.dart';
+import 'package:mobibiz/provider/provider.dart';
+import 'package:mobibiz/utils/app_colors.dart';
+import 'package:mobibiz/utils/common/common_widgets.dart';
 
+import '../../model/item_list_model.dart';
 import '../../utils/sharedpreference.dart';
+import '../current_stock/current_stock_list.dart';
 import 'brochure_helper.dart';
 
 class ItemListScreen extends StatefulWidget {
@@ -57,14 +59,6 @@ class _ItemListScreenState extends State<ItemListScreen>
     final cookies = await pref.getCookies();
     setState(() => _cookies = cookies ?? '');
   }
-  // void _onScroll() {
-  //   if (_scrollController.position.pixels >=
-  //       _scrollController.position.maxScrollExtent - 200) {
-  //     final provider =
-  //     Provider.of<SalesOrderProvider>(context, listen: false);
-  //     provider.loadMoreItems(context);
-  //   }
-  // }
 
 // 2. Update _onScroll to also track scroll position
   void _onScroll() {
@@ -273,16 +267,6 @@ class _ItemListScreenState extends State<ItemListScreen>
                   ),
                   const SizedBox(height: 24),
 
-                  // Variant dropdown (replaces Brand)
-                  // _FilterDropdown(
-                  //   label: 'Variant',
-                  //   icon: Icons.device_hub_outlined,  // variant-appropriate icon
-                  //   value: tempVariant,
-                  //   items: _variants,
-                  //   onChanged: (v) => setSheetState(() => tempVariant = v),
-                  // ),
-                  // const SizedBox(height: 16),
-
                   // Category dropdown
                   _FilterDropdown(
                     label: 'Category',
@@ -350,7 +334,23 @@ class _ItemListScreenState extends State<ItemListScreen>
       _itemNameSearchList(value);
     }
   }
-
+  void _showStockDetails(BuildContext context, ItemData item) {
+    final provider = Provider.of<SalesOrderProvider>(context, listen: false);
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => _StockDetailSheet(
+        item: item,
+        serverUrl: provider.serverUrl,
+        onFetchStock: () =>
+            provider.fetchItemStockDetails(item.itemCode ?? '', context),
+        onFetchTransit: () =>                          // add this
+        provider.fetchTransitDetails(item.itemCode ?? '', context),
+      ),
+    );
+  }
   // ── Build ─────────────────────────────────────────────────────────
 
   @override
@@ -375,18 +375,7 @@ class _ItemListScreenState extends State<ItemListScreen>
               tooltip: _isGridView ? 'List view' : 'Grid view',
               onPressed: () => setState(() => _isGridView = !_isGridView),
             ),
-            // IconButton(
-            //   icon: const Icon(Icons.search, color: Colors.white),
-            //   tooltip: 'Search',
-            //   onPressed: () {
-            //     showSearch(
-            //       context: context,
-            //       delegate: ItemSearchDelegate(
-            //         onItemSelected: _itemNameSearchList,
-            //       ),
-            //     );
-            //   },
-            // ),
+
             Stack(
               clipBehavior: Clip.none,
               children: [
@@ -425,8 +414,7 @@ class _ItemListScreenState extends State<ItemListScreen>
           ],
         ),
       ),
-      // body: Consumer<SalesOrderProvider>(
-      //   builder: (context, provider, child) {
+
       body: Stack(
           children: [
       // existing Consumer widget unchanged
@@ -446,10 +434,7 @@ class _ItemListScreenState extends State<ItemListScreen>
           }
 
           final items = provider.allItems;
-          // if (items.isEmpty) {
-          //   return _EmptyView(onRefresh: _itemList);
-          // }
-          // In the Consumer builder, replace the empty check:
+
           if (items.isEmpty) {
             return _EmptyView(
               message: _searchController.text.trim().isNotEmpty
@@ -599,55 +584,6 @@ class _ItemListScreenState extends State<ItemListScreen>
                 ),
               ),
 
-              // ── List ───────────────────────────────────────────
-              // Expanded(
-              //   child: FadeTransition(
-              //     opacity: _fadeAnimation,
-              //     child: ListView.builder(
-              //       controller: _scrollController,
-              //       padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-              //       // +1 for the bottom loader row
-              //       itemCount: items.length + 1,
-              //       itemBuilder: (ctx, index) {
-              //         // Last slot: spinner or "end" indicator
-              //         if (index == items.length) {
-              //           if (provider.isFetchingMore) {
-              //             return const Padding(
-              //               padding: EdgeInsets.symmetric(vertical: 20),
-              //               child: Center(
-              //                 child: SizedBox(
-              //                   width: 24,
-              //                   height: 24,
-              //                   child: CircularProgressIndicator(
-              //                     strokeWidth: 2.5,
-              //                   ),
-              //                 ),
-              //               ),
-              //             );
-              //           }
-              //           if (!provider.hasMoreItems && items.isNotEmpty) {
-              //             return Padding(
-              //               padding: const EdgeInsets.symmetric(vertical: 20),
-              //               child: Center(
-              //                 child: Text(
-              //                   '— No more items —',
-              //                   style: TextStyle(
-              //                     fontSize: 12,
-              //                     color: Colors.grey[400],
-              //                   ),
-              //                 ),
-              //               ),
-              //             );
-              //           }
-              //           return const SizedBox.shrink();
-              //         }
-              //
-              //         final item = items[index];
-              //         return _ItemCard(item: item, index: index);
-              //       },
-              //     ),
-              //   ),
-              // ),
               // 3. Replace the Expanded list section in the Consumer builder
               Expanded(
                 child: FadeTransition(
@@ -679,9 +615,14 @@ class _ItemListScreenState extends State<ItemListScreen>
                         }
                         return const SizedBox.shrink();
                       }
-                      // return _ItemGridCard(item: items[index], index: index);
-                      return _ItemGridCard(item: items[index], index: index, serverUrl: serverUrl,cookies: _cookies,);
-
+                      // return _ItemGridCard(item: items[index], index: index, serverUrl: serverUrl,cookies: _cookies,);
+                      return _ItemGridCard(
+                        item: items[index],
+                        index: index,
+                        serverUrl: serverUrl,
+                        cookies: _cookies,
+                        onTap: () => _showStockDetails(context, items[index]),
+                      );
                     },
                   )
                       : ListView.builder(
@@ -715,9 +656,13 @@ class _ItemListScreenState extends State<ItemListScreen>
                         }
                         return const SizedBox.shrink();
                       }
-                      // return _ItemCard(item: items[index], index: index);
-                      return _ItemCard(item: items[index], index: index, serverUrl: serverUrl,cookies: _cookies,);
-
+                      return _ItemCard(
+                        item: items[index],
+                        index: index,
+                        serverUrl: serverUrl,
+                        cookies: _cookies,
+                        onTap: () => _showStockDetails(context, items[index]),
+                      );
                     },
                   ),
                 ),
@@ -781,8 +726,9 @@ class _ItemCard extends StatelessWidget {
   final int index;
   final String serverUrl;
   final String cookies;
+  final VoidCallback onTap;
 
-  const _ItemCard({required this.item, required this.index,required this.serverUrl, required this.cookies,});
+  const _ItemCard({required this.item, required this.index,required this.serverUrl, required this.cookies,required this.onTap,});
   String? get _imageUrl {
     if (item.image == null || item.image!.trim().isEmpty) return null;
     return '$serverUrl${item.image!.trim()}';
@@ -805,7 +751,7 @@ class _ItemCard extends StatelessWidget {
           children: [
           // existing GestureDetector → Container (full card)
           GestureDetector(
-          onTap: () {},
+            onTap: onTap,
       child: Container(
           margin: const EdgeInsets.only(bottom: 12),
           decoration: BoxDecoration(
@@ -960,9 +906,9 @@ class _ItemGridCard extends StatelessWidget {
   final int index;
   final String serverUrl; // add this
   final String cookies;
+  final VoidCallback onTap;
 
-
-  const _ItemGridCard({required this.item, required this.index, required this.serverUrl, required this.cookies,});
+  const _ItemGridCard({required this.item, required this.index, required this.serverUrl, required this.cookies,required this.onTap,});
   // helper
   String? get _imageUrl {
     if (item.image == null || item.image!.trim().isEmpty) return null;
@@ -986,7 +932,7 @@ class _ItemGridCard extends StatelessWidget {
           children: [
           // existing GestureDetector → Container (full card)
           GestureDetector(
-          onTap: () {},
+            onTap: onTap,
       child: Container(
           decoration: BoxDecoration(
             color: Colors.white,
@@ -1417,43 +1363,7 @@ class _ErrorView extends StatelessWidget {
   }
 }
 
-// class _EmptyView extends StatelessWidget {
-//   final VoidCallback onRefresh;
-//
-//   const _EmptyView({required this.onRefresh});
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     return Center(
-//       child: Padding(
-//         padding: const EdgeInsets.all(32),
-//         child: Column(
-//           mainAxisSize: MainAxisSize.min,
-//           children: [
-//             Icon(Icons.inventory_2_outlined, size: 64, color: Colors.grey[300]),
-//             const SizedBox(height: 16),
-//             const Text('No items found',
-//                 style: TextStyle(
-//                     fontSize: 16,
-//                     fontWeight: FontWeight.w600,
-//                     color: Color(0xFF555555))),
-//             const SizedBox(height: 6),
-//             Text('Try adjusting your filters',
-//                 style: TextStyle(fontSize: 13, color: Colors.grey[500])),
-//             const SizedBox(height: 20),
-//             TextButton.icon(
-//               onPressed: onRefresh,
-//               icon: const Icon(Icons.refresh_rounded, size: 18),
-//               label: const Text('Refresh'),
-//               style: TextButton.styleFrom(
-//                   foregroundColor: AppColors.primaryColor),
-//             ),
-//           ],
-//         ),
-//       ),
-//     );
-//   }
-// }
+
 class _EmptyView extends StatelessWidget {
   final VoidCallback onRefresh;
   final String message;
@@ -1602,3 +1512,820 @@ class _BrochureShareButton extends StatelessWidget {
     );
   }
 }
+// 4. Add the stock detail bottom sheet widget
+class _StockDetailSheet extends StatefulWidget {
+  final dynamic item;
+  final String serverUrl;
+  final Future<Map<String, double>> Function() onFetchStock;
+  final Future<List<TransitItem>> Function() onFetchTransit;
+
+  const _StockDetailSheet({
+    required this.item,
+    required this.serverUrl,
+    required this.onFetchStock,
+    required this.onFetchTransit,
+  });
+
+  @override
+  State<_StockDetailSheet> createState() => _StockDetailSheetState();
+}
+
+class _StockDetailSheetState extends State<_StockDetailSheet> {
+  Map<String, double>? _stockData;
+  List<TransitItem> _transitDetails = [];
+  bool _loading = true;
+  bool _isTransitDialogShowing = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      // Fetch stock and transit details in parallel
+      final results = await Future.wait([
+        widget.onFetchStock(),
+        widget.onFetchTransit(),
+      ]);
+      if (mounted) {
+        setState(() {
+          _stockData = results[0] as Map<String, double>;
+          _transitDetails = results[1] as List<TransitItem>;
+          _loading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() { _error = e.toString(); _loading = false; });
+    }
+  }
+
+  Future<void> _showTransitDetailDialog(
+      String itemName, List<TransitItem> details) async {
+    if (_isTransitDialogShowing) return;
+    _isTransitDialogShowing = true;
+
+    try {
+      await showDialog(
+        context: context,
+        useRootNavigator: true,
+        barrierDismissible: true,
+        builder: (ctx) => Dialog(
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16)),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Header
+                Row(
+                  children: [
+                    Icon(Icons.local_shipping_outlined,
+                        color: Colors.orange.shade700),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        itemName,
+                        style: const TextStyle(
+                            fontSize: 15, fontWeight: FontWeight.bold),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close, size: 20),
+                      onPressed: () => Navigator.pop(ctx),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                    ),
+                  ],
+                ),
+                const Divider(),
+
+                // Transit list
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight:
+                    MediaQuery.of(context).size.height * 0.55,
+                  ),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: details.length,
+                    separatorBuilder: (_, __) =>
+                    const Divider(height: 20),
+                    itemBuilder: (ctx, index) {
+                      final t = details[index];
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Invoice + qty badge
+                          Row(
+                            mainAxisAlignment:
+                            MainAxisAlignment.spaceBetween,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  t.purchaseInvoiceNumber,
+                                  style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.black87),
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: Colors.orange.shade50,
+                                  borderRadius:
+                                  BorderRadius.circular(12),
+                                  border: Border.all(
+                                      color: Colors.orange.shade300),
+                                ),
+                                child: Text(
+                                  'Qty: ${t.qty.toStringAsFixed(0)}',
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: Colors.orange.shade700),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          _transitInfoRow(Icons.store_outlined,
+                              'Supplier', t.supplierName),
+                          const SizedBox(height: 4),
+                          _transitInfoRow(
+                              Icons.calendar_today_outlined,
+                              'Purchase Date',
+                              _formatDate(t.dateOfPurchase)),
+                          const SizedBox(height: 4),
+                          _transitInfoRow(
+                              Icons.schedule_outlined,
+                              'Expected Arrival',
+                              t.expectedArrivalDate?.isNotEmpty == true
+                                  ? t.expectedArrivalDate!
+                                  : '—'),
+                          const SizedBox(height: 4),
+                          _transitInfoRow(
+                              Icons.location_on_outlined,
+                              'From',
+                              '${t.city}, ${t.state} - ${t.pincode}'),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } finally {
+      _isTransitDialogShowing = false;
+    }
+  }
+
+  Widget _transitInfoRow(IconData icon, String label, String value) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 14, color: Colors.grey.shade600),
+        const SizedBox(width: 6),
+        Text('$label: ',
+            style:
+            TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+        Flexible(
+          child: Text(value,
+              style: const TextStyle(
+                  fontSize: 12, fontWeight: FontWeight.w500)),
+        ),
+      ],
+    );
+  }
+
+  String _formatDate(String? date) {
+    if (date == null || date.isEmpty) return '—';
+    try {
+      final d = DateTime.parse(date);
+      return '${d.day.toString().padLeft(2, '0')}/'
+          '${d.month.toString().padLeft(2, '0')}/'
+          '${d.year}';
+    } catch (_) {
+      return date;
+    }
+  }
+
+  // @override
+  // Widget build(BuildContext context) {
+  //   final item = widget.item;
+  //   final String? imageUrl =
+  //   (item.image != null && item.image!.trim().isNotEmpty)
+  //       ? '${widget.serverUrl}${item.image!.trim()}'
+  //       : null;
+  //
+  //   return Container(
+  //     decoration: const BoxDecoration(
+  //       color: Colors.white,
+  //       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+  //     ),
+  //     padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+  //     child: Column(
+  //       mainAxisSize: MainAxisSize.min,
+  //       children: [
+  //         // Handle bar
+  //         Center(
+  //           child: Container(
+  //             width: 40, height: 4,
+  //             decoration: BoxDecoration(
+  //               color: Colors.grey[300],
+  //               borderRadius: BorderRadius.circular(2),
+  //             ),
+  //           ),
+  //         ),
+  //         const SizedBox(height: 20),
+  //
+  //         // Item header
+  //         Row(
+  //           children: [
+  //             // Image / avatar
+  //             ClipRRect(
+  //               borderRadius: BorderRadius.circular(12),
+  //               child: imageUrl != null
+  //                   ? Image.network(imageUrl, width: 56, height: 56,
+  //                   fit: BoxFit.cover,
+  //                   errorBuilder: (_, __, ___) =>
+  //                       _AvatarFallback(label: item.itemName ?? '?'))
+  //                   : _AvatarFallback(label: item.itemName ?? '?'),
+  //             ),
+  //             const SizedBox(width: 14),
+  //             Expanded(
+  //               child: Column(
+  //                 crossAxisAlignment: CrossAxisAlignment.start,
+  //                 children: [
+  //                   if (item.itemName != null)
+  //                     Text(item.itemName!,
+  //                         style: const TextStyle(
+  //                           fontSize: 15,
+  //                           fontWeight: FontWeight.w700,
+  //                           color: Color(0xFF1A1A2E),
+  //                         )),
+  //                   if (item.itemCode != null)
+  //                     Text(item.itemCode!,
+  //                         style: TextStyle(
+  //                             fontSize: 12, color: Colors.grey[500])),
+  //                   if (item.itemGroup != null)
+  //                     Text(item.itemGroup!,
+  //                         style: TextStyle(
+  //                             fontSize: 12, color: Colors.grey[500])),
+  //                 ],
+  //               ),
+  //             ),
+  //           ],
+  //         ),
+  //
+  //         const SizedBox(height: 24),
+  //         const Divider(height: 1),
+  //         const SizedBox(height: 20),
+  //
+  //         // Stock section header
+  //         const Align(
+  //           alignment: Alignment.centerLeft,
+  //           child: Text('Stock Details',
+  //               style: TextStyle(
+  //                   fontSize: 14,
+  //                   fontWeight: FontWeight.w700,
+  //                   color: Color(0xFF1A1A2E))),
+  //         ),
+  //         const SizedBox(height: 16),
+  //
+  //         // Stock tiles
+  //         if (_loading)
+  //           const Padding(
+  //             padding: EdgeInsets.symmetric(vertical: 20),
+  //             child: Center(child: CircularProgressIndicator()),
+  //           )
+  //         else if (_error != null)
+  //           Padding(
+  //             padding: const EdgeInsets.symmetric(vertical: 20),
+  //             child: Column(
+  //               children: [
+  //                 Icon(Icons.wifi_off_rounded,
+  //                     size: 36, color: Colors.grey[400]),
+  //                 const SizedBox(height: 8),
+  //                 Text('Could not load stock details',
+  //                     style: TextStyle(
+  //                         fontSize: 13, color: Colors.grey[500])),
+  //                 const SizedBox(height: 12),
+  //                 TextButton.icon(
+  //                   onPressed: () {
+  //                     setState(() { _loading = true; _error = null; });
+  //                     _load();
+  //                   },
+  //                   icon: const Icon(Icons.refresh_rounded, size: 16),
+  //                   label: const Text('Retry'),
+  //                   style: TextButton.styleFrom(
+  //                       foregroundColor: AppColors.primaryColor),
+  //                 ),
+  //               ],
+  //             ),
+  //           )
+  //
+  //         else
+  //           Container(
+  //             decoration: BoxDecoration(
+  //               border: Border.all(color: Colors.grey[200]!),
+  //               borderRadius: BorderRadius.circular(14),
+  //             ),
+  //             child: Column(
+  //               children: [
+  //                 // Header row
+  //                 Container(
+  //                   padding: const EdgeInsets.symmetric(
+  //                       horizontal: 16, vertical: 12),
+  //                   decoration: BoxDecoration(
+  //                     color: AppColors.primaryColor.withOpacity(0.07),
+  //                     borderRadius:
+  //                     const BorderRadius.vertical(top: Radius.circular(13)),
+  //                   ),
+  //                   child: Row(
+  //                     children: [
+  //                       Expanded(
+  //                         flex: 2,
+  //                         child: Text(
+  //                           'Stock Type',
+  //                           style: TextStyle(
+  //                             fontSize: 12,
+  //                             fontWeight: FontWeight.w700,
+  //                             color: AppColors.primaryColor,
+  //                           ),
+  //                         ),
+  //                       ),
+  //                       Expanded(
+  //                         child: Text(
+  //                           'Quantity',
+  //                           textAlign: TextAlign.right,
+  //                           style: TextStyle(
+  //                             fontSize: 12,
+  //                             fontWeight: FontWeight.w700,
+  //                             color: AppColors.primaryColor,
+  //                           ),
+  //                         ),
+  //                       ),
+  //                       Expanded(
+  //                         child: Text(
+  //                           'Status',
+  //                           textAlign: TextAlign.right,
+  //                           style: TextStyle(
+  //                             fontSize: 12,
+  //                             fontWeight: FontWeight.w700,
+  //                             color: AppColors.primaryColor,
+  //                           ),
+  //                         ),
+  //                       ),
+  //                     ],
+  //                   ),
+  //                 ),
+  //
+  //                 // Data rows
+  //                 _StockTableRow(
+  //                   icon: Icons.inventory_2_outlined,
+  //                   label: 'Actual Qty',
+  //                   value: _stockData?['actual_qty'] ?? 0,
+  //                   color: Colors.green,
+  //                   isLast: false,
+  //                 ),
+  //                 _StockTableRow(
+  //                   icon: Icons.check_circle_outline_rounded,
+  //                   label: 'Available Qty',
+  //                   value: _stockData?['available_qty'] ?? 0,
+  //                   color: AppColors.primaryColor,
+  //                   isLast: false,
+  //                 ),
+  //                 _StockTableRow(
+  //                   icon: Icons.local_shipping_outlined,
+  //                   label: 'Transit Qty',
+  //                   value: _stockData?['transit_qty'] ?? 0,
+  //                   color: Colors.orange,
+  //                   isLast: true,
+  //                 ),
+  //               ],
+  //             ),
+  //           ),
+  //         const SizedBox(height: 8),
+  //       ],
+  //     ),
+  //   );
+  // }
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    final String? imageUrl =
+    (item.image != null && item.image!.trim().isNotEmpty)
+        ? '${widget.serverUrl}${item.image!.trim()}'
+        : null;
+
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Handle bar
+          Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.grey[300],
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+
+          // Item header
+          Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: imageUrl != null
+                    ? Image.network(
+                  imageUrl,
+                  width: 56,
+                  height: 56,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) =>
+                      _AvatarFallback(label: item.itemName ?? '?'),
+                )
+                    : _AvatarFallback(label: item.itemName ?? '?'),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (item.itemName != null)
+                      Text(
+                        item.itemName!,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF1A1A2E),
+                        ),
+                      ),
+                    if (item.itemCode != null)
+                      Text(
+                        item.itemCode!,
+                        style: TextStyle(fontSize: 12, color: Colors.grey[500]),
+                      ),
+                    if (item.itemGroup != null)
+                      Text(
+                        item.itemGroup!,
+                        style: TextStyle(fontSize: 12, color: Colors.grey[500]),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 24),
+          const Divider(height: 1),
+          const SizedBox(height: 20),
+
+          // Stock section header
+          const Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Stock Details',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF1A1A2E),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // Stock content
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 20),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_error != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              child: Column(
+                children: [
+                  Icon(Icons.wifi_off_rounded, size: 36, color: Colors.grey[400]),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Could not load stock details',
+                    style: TextStyle(fontSize: 13, color: Colors.grey[500]),
+                  ),
+                  const SizedBox(height: 12),
+                  TextButton.icon(
+                    onPressed: () {
+                      setState(() {
+                        _loading = true;
+                        _error = null;
+                      });
+                      _load();
+                    },
+                    icon: const Icon(Icons.refresh_rounded, size: 16),
+                    label: const Text('Retry'),
+                    style: TextButton.styleFrom(
+                        foregroundColor: AppColors.primaryColor),
+                  ),
+                ],
+              ),
+            )
+          else
+            Container(
+              decoration: BoxDecoration(
+                border: Border.all(color: Colors.grey[200]!),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Column(
+                children: [
+                  // Table header
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryColor.withOpacity(0.07),
+                      borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(13)),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: Text(
+                            'Stock Type',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primaryColor,
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            'Quantity',
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primaryColor,
+                            ),
+                          ),
+                        ),
+                        // Expanded(
+                        //   child: Text(
+                        //     'Status',
+                        //     textAlign: TextAlign.right,
+                        //     style: TextStyle(
+                        //       fontSize: 12,
+                        //       fontWeight: FontWeight.w700,
+                        //       color: AppColors.primaryColor,
+                        //     ),
+                        //   ),
+                        // ),
+                      ],
+                    ),
+                  ),
+
+                  // Actual Qty
+                  _StockTableRow(
+                    icon: Icons.inventory_2_outlined,
+                    label: 'Actual Qty',
+                    value: _stockData?['actual_qty'] ?? 0,
+                    color: Colors.green,
+                    isLast: false,
+                  ),
+
+                  // Available Qty
+                  _StockTableRow(
+                    icon: Icons.check_circle_outline_rounded,
+                    label: 'Available Qty',
+                    value: _stockData?['available_qty'] ?? 0,
+                    color: AppColors.primaryColor,
+                    isLast: false,
+                  ),
+
+                  // Transit Qty — tappable when > 0
+                  _StockTableRow(
+                    icon: Icons.local_shipping_outlined,
+                    label: 'Transit Qty',
+                    value: _stockData?['transit_qty'] ?? 0,
+                    color: Colors.orange,
+                    isLast: true,
+                    onTap: (_stockData?['transit_qty'] ?? 0) > 0 &&
+                        _transitDetails.isNotEmpty
+                        ? () async {
+                      FocusManager.instance.primaryFocus?.unfocus();
+                      await Future.delayed(
+                          const Duration(milliseconds: 200));
+                      if (!mounted) return;
+                      await _showTransitDetailDialog(
+                        item.itemName ?? item.itemCode ?? '',
+                        _transitDetails,
+                      );
+                    }
+                        : null,
+                  ),
+                ],
+              ),
+            ),
+
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+}
+class _StockTableRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final double value;
+  final Color color;
+  final bool isLast;
+  final VoidCallback? onTap;
+
+  const _StockTableRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.color,
+    required this.isLast,
+    this.onTap,
+  });
+
+  String get _formattedValue =>
+      value % 1 == 0 ? value.toInt().toString() : value.toStringAsFixed(2);
+
+  // String get _status {
+  //   if (value > 10) return 'In Stock';
+  //   if (value > 0) return 'Low Stock';
+  //   return 'Out of Stock';
+  // }
+
+  // Color get _statusColor {
+  //   if (value > 10) return Colors.green;
+  //   if (value > 0) return Colors.orange;
+  //   return Colors.red;
+  // }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        decoration: BoxDecoration(
+          color: onTap != null
+              ? Colors.orange.withOpacity(0.03)
+              : Colors.transparent,
+          border: isLast
+              ? null
+              : Border(bottom: BorderSide(color: Colors.grey[200]!)),
+          borderRadius: isLast
+              ? const BorderRadius.vertical(bottom: Radius.circular(13))
+              : null,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            // Label column
+            Expanded(
+              flex: 2,
+              child: Row(
+                children: [
+                  Container(
+                    width: 32, height: 32,
+                    decoration: BoxDecoration(
+                      color: color.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Icon(icon, size: 16, color: color),
+                  ),
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Row(
+                      children: [
+                        Text(label,
+                            style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: Color(0xFF1A1A2E))),
+                        // Info icon shown only when tappable
+                        if (onTap != null) ...[
+                          const SizedBox(width: 4),
+                          Icon(Icons.info_outline,
+                              size: 13,
+                              color: Colors.orange.shade700),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // Qty column
+            Expanded(
+              child: Text(
+                _formattedValue,
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: color),
+              ),
+            ),
+
+            // // Status column
+            // Expanded(
+            //   child: Align(
+            //     alignment: Alignment.centerRight,
+            //     child: Container(
+            //       padding: const EdgeInsets.symmetric(
+            //           horizontal: 8, vertical: 3),
+            //       decoration: BoxDecoration(
+            //         color: _statusColor.withOpacity(0.1),
+            //         borderRadius: BorderRadius.circular(20),
+            //       ),
+            //       child: Text(_status,
+            //           style: TextStyle(
+            //               fontSize: 10,
+            //               fontWeight: FontWeight.w600,
+            //               color: _statusColor)),
+            //     ),
+            //   ),
+            // ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+// class _StockTile extends StatelessWidget {
+//   final String label;
+//   final double value;
+//   final Color color;
+//   final IconData icon;
+//
+//   const _StockTile({
+//     required this.label,
+//     required this.value,
+//     required this.color,
+//     required this.icon,
+//   });
+//
+//   @override
+//   Widget build(BuildContext context) {
+//     return Container(
+//       padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 10),
+//       decoration: BoxDecoration(
+//         color: color.withOpacity(0.07),
+//         borderRadius: BorderRadius.circular(14),
+//         border: Border.all(color: color.withOpacity(0.2)),
+//       ),
+//       child: Column(
+//         children: [
+//           Icon(icon, color: color, size: 22),
+//           const SizedBox(height: 8),
+//           Text(
+//             value % 1 == 0
+//                 ? value.toInt().toString()
+//                 : value.toStringAsFixed(2),
+//             style: TextStyle(
+//               fontSize: 18,
+//               fontWeight: FontWeight.w800,
+//               color: color,
+//             ),
+//           ),
+//           const SizedBox(height: 4),
+//           Text(
+//             label,
+//             textAlign: TextAlign.center,
+//             style: TextStyle(
+//               fontSize: 10,
+//               color: Colors.grey[600],
+//               fontWeight: FontWeight.w500,
+//             ),
+//           ),
+//         ],
+//       ),
+//     );
+//   }
+// }

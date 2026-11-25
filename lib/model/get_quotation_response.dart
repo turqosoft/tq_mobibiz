@@ -27,6 +27,7 @@ class QuotationData {
   String? transactionDate;
   String? validTill;
   String? status;
+  String? company;
 
   QuotationData({
     this.name,
@@ -34,6 +35,7 @@ class QuotationData {
     this.transactionDate,
     this.validTill,
     this.status,
+    this.company,
   });
 
   QuotationData.fromJson(Map<String, dynamic> json) {
@@ -42,6 +44,7 @@ class QuotationData {
     transactionDate = json['transaction_date'];
     validTill = json['valid_till'];
     status = json['status'];
+    company = json['company'];
   }
 
   Map<String, dynamic> toJson() {
@@ -51,6 +54,7 @@ class QuotationData {
     data['transaction_date'] = transactionDate;
     data['valid_till'] = validTill;
     data['status'] = status;
+    data['company'] = company;
     return data;
   }
 }

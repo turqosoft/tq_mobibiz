@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:sales_ordering_app/model/material_demand_model.dart';
-import 'package:sales_ordering_app/provider/provider.dart';
+import 'package:mobibiz/model/material_demand_model.dart';
+import 'package:mobibiz/provider/provider.dart';
 import 'package:intl/intl.dart';
-import 'package:sales_ordering_app/utils/app_colors.dart';
-import 'package:sales_ordering_app/view/home/home.dart';
-import 'package:sales_ordering_app/view/material_demand/MaterialDemandScreen.dart';
+import 'package:mobibiz/utils/app_colors.dart';
+import 'package:mobibiz/view/home/home.dart';
+import 'package:mobibiz/view/material_demand/MaterialDemandScreen.dart';
 
 class MaterialDemandStatusScreen extends StatefulWidget {
   @override

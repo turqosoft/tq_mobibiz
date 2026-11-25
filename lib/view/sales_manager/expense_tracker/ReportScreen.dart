@@ -1,25 +1,41 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import 'package:sales_ordering_app/provider/provider.dart';
+import 'package:mobibiz/provider/provider.dart';
 
 import '../../../utils/app_colors.dart';
 import 'ExecutiveTrackerScreen.dart';
 
+// class ReportScreen extends StatefulWidget {
+//   @override
+//   State<ReportScreen> createState() => _ReportScreenState();
+// }
+//
+// class _ReportScreenState extends State<ReportScreen> {
+//   @override
+//
+//   void initState() {
+//     super.initState();
+//     Future.microtask(() {
+//       context.read<SalesOrderProvider>().fetchEEMList();
+//     });
+//   }
 class ReportScreen extends StatefulWidget {
+  const ReportScreen({super.key});
+
   @override
-  State<ReportScreen> createState() => _ReportScreenState();
+  State<ReportScreen> createState() => ReportScreenState(); // 🆕 public state class
 }
 
-class _ReportScreenState extends State<ReportScreen> {
+class ReportScreenState extends State<ReportScreen> { // 🆕 renamed from _ReportScreenState
   @override
-
   void initState() {
     super.initState();
     Future.microtask(() {
       context.read<SalesOrderProvider>().fetchEEMList();
     });
   }
+  void openDateFilter() => _openDateFilter(context);
 
   String _getDisplayStatus(Map<String, dynamic> eem) {
     final int docstatus = eem["docstatus"] ?? 0;
@@ -173,28 +189,97 @@ class _ReportScreenState extends State<ReportScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Heading (ALWAYS visible)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  "Executive Expense Reports",
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
+        // // Summary card — unchanged
+        // if (!provider.isLoadingEEM && provider.eemList.isNotEmpty)
+        //   Padding(
+        //     padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+        //     child: Container(
+        //       padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+        //       decoration: BoxDecoration(
+        //         color: Colors.grey.shade100,
+        //         borderRadius: BorderRadius.circular(12),
+        //         border: Border.all(color: Colors.grey.shade300),
+        //       ),
+        //       child: Row(
+        //         children: [
+        //           Expanded(
+        //             child: _SummaryItem(
+        //               icon: Icons.receipt_long,
+        //               label: "Reports",
+        //               value: provider.eemTotalCount.toString(),
+        //             ),
+        //           ),
+        //           VerticalDivider(width: 1, color: Colors.grey.shade300, indent: 4, endIndent: 4),
+        //           Expanded(
+        //             child: _SummaryItem(
+        //               icon: Icons.route,
+        //               label: "Distance",
+        //               value: "${provider.eemTotalDistance.toStringAsFixed(1)} km",
+        //             ),
+        //           ),
+        //           VerticalDivider(width: 1, color: Colors.grey.shade300, indent: 4, endIndent: 4),
+        //           Expanded(
+        //             child: _SummaryItem(
+        //               icon: Icons.currency_rupee,
+        //               label: "Expenses",
+        //               value: "₹${provider.eemTotalExpense.toStringAsFixed(0)}",
+        //             ),
+        //           ),
+        //         ],
+        //       ),
+        //     ),
+        //   ),
+        // Summary card
+        if (!provider.isLoadingEEM && provider.eemList.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade100,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.grey.shade300),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _SummaryItem(
+                      icon: Icons.location_on,               // 🆕 site visits
+                      label: "Site Visits",
+                      value: provider.eemTotalSiteVisits.toString(),
+                    ),
                   ),
-                ),
+                  VerticalDivider(width: 1, color: Colors.grey.shade300, indent: 4, endIndent: 4),
+                  Expanded(
+                    child: _SummaryItem(
+                      icon: Icons.route,
+                      label: "Distance",
+                      value: "${provider.eemTotalDistance.toStringAsFixed(2)} km", // 🆕 2 decimals instead of 1
+                    ),
+                  ),
+                  VerticalDivider(width: 1, color: Colors.grey.shade300, indent: 4, endIndent: 4),
+                  Expanded(
+                    child: _SummaryItem(
+                      icon: Icons.currency_rupee,
+                      label: "Expenses",
+                      value: "₹${provider.eemTotalExpense.toStringAsFixed(0)}",
+                    ),
+                  ),
+                ],
               ),
-              IconButton(
-                icon: const Icon(Icons.date_range),
-                onPressed: () => _openDateFilter(context),
-              ),
-            ],
+            ),
           ),
-        ),
 
+          // Count + applied date range — unchanged from before
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            child: Text(
+              "${provider.eemTotalCount} report${provider.eemTotalCount == 1 ? '' : 's'} • "
+                  "${DateFormat('dd MMM').format(provider.fromDate)} - ${DateFormat('dd MMM yyyy').format(provider.toDate)}",
+              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+            ),
+          ),
+        ],
         // Content area
         Expanded(
           child: Builder(
@@ -203,108 +288,126 @@ class _ReportScreenState extends State<ReportScreen> {
                 return const Center(child: CircularProgressIndicator());
               }
 
+              // 🆕 Wrap both the empty state and the list in RefreshIndicator so
+              // pull-to-refresh works even when the list is currently empty.
               if (provider.eemList.isEmpty) {
-                return const Center(
-                  child: Text(
-                    "No Expense Reports Found",
-                    style: TextStyle(fontSize: 16),
+                return RefreshIndicator(
+                  onRefresh: () => context.read<SalesOrderProvider>().fetchEEMList(),
+                  child: ListView(
+                    // 🆕 Physics + a full-height child so the pull gesture
+                    // registers even with no content to scroll.
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: [
+                      SizedBox(
+                        height: MediaQuery.of(context).size.height * 0.6,
+                        child: const Center(
+                          child: Text(
+                            "No Expense Reports Found",
+                            style: TextStyle(fontSize: 16),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 );
               }
 
-              return ListView.builder(
-                padding: const EdgeInsets.all(12),
-                itemCount: provider.eemList.length,
-                itemBuilder: (context, index) {
-                  final eem = provider.eemList[index];
-                  final status = _getDisplayStatus(eem);
+              return RefreshIndicator(
+                onRefresh: () => context.read<SalesOrderProvider>().fetchEEMList(), // 🆕
+                child: ListView.builder(
+                  physics: const AlwaysScrollableScrollPhysics(), // 🆕
+                  padding: const EdgeInsets.all(12),
+                  itemCount: provider.eemList.length,
+                  itemBuilder: (context, index) {
+                    final eem = provider.eemList[index];
+                    final status = _getDisplayStatus(eem);
 
-                  // return Card(
-                  return InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () async {
-                        if (_isDialogOpening) return; // ← block duplicate taps
-                        _isDialogOpening = true;
+                    return InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () async {
+                          if (_isDialogOpening) return; // ← block duplicate taps
+                          _isDialogOpening = true;
 
-                        try {
-                          await provider.fetchEEMDetails(eem["name"]);
-                          if (mounted) _showEEMDetailsDialog(context);
-                        } finally {
-                          _isDialogOpening = false;
-                        }
-                      },
-                  child: Card(
-                    color: cardColors[index % cardColors.length],
-                    elevation: 1.5,
-                    margin: const EdgeInsets.only(bottom: 8),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 10),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // Top row: Name + Status
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  eem["name"],
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 14,
+                          try {
+                            await provider.fetchEEMDetails(eem["name"]);
+                            if (mounted) _showEEMDetailsDialog(context);
+                          } finally {
+                            _isDialogOpening = false;
+                          }
+                        },
+                        child: Card(
+                          color: cardColors[index % cardColors.length],
+                          elevation: 1.5,
+                          margin: const EdgeInsets.only(bottom: 8),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 10),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                // Top row: Name + Status
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        eem["name"],
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      status,
+                                      style: TextStyle(
+                                        color: _statusColor(status),
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+
+                                const SizedBox(height: 6),
+
+                                // Employee
+                                Text(
+                                  eem["employee_name"],
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.grey.shade700,
                                   ),
                                 ),
-                              ),
-                              Text(
-                                status,
-                                style: TextStyle(
-                                  color: _statusColor(status),
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
+
+                                const SizedBox(height: 6),
+
+                                // Date + Amount
+                                Row(
+                                  children: [
+                                    Text(
+                                      _formatDate(eem["date"]),
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: Colors.grey.shade700,
+                                      ),
+                                    ),
+                                    const Spacer(),
+                                    Text(
+                                      "₹ ${eem["total_expense"]}",
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ),
-                            ],
-                          ),
-
-                          const SizedBox(height: 6),
-
-                          // Employee
-                          Text(
-                            eem["employee_name"],
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.grey.shade700,
+                              ],
                             ),
                           ),
-
-                          const SizedBox(height: 6),
-
-                          // Date + Amount
-                          Row(
-                            children: [
-                              Text(
-                                _formatDate(eem["date"]),
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.grey.shade700,
-                                ),
-                              ),
-                              const Spacer(),
-                              Text(
-                                "₹ ${eem["total_expense"]}",
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ));
-                },
+                        ));
+                  },
+                ),
               );
             },
           ),
@@ -673,4 +776,34 @@ class _ReportScreenState extends State<ReportScreen> {
     );
   }
 
+}
+class _SummaryItem extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+
+  const _SummaryItem({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Icon(icon, size: 18, color: Colors.grey.shade700),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+        ),
+      ],
+    );
+  }
 }

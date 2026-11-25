@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import 'package:sales_ordering_app/view/PickItems/pick_detail_page.dart';
-import 'package:sales_ordering_app/view/PickItems/pick_scanner_page.dart';
+import 'package:mobibiz/view/PickItems/pick_detail_page.dart';
+import 'package:mobibiz/view/PickItems/pick_scanner_page.dart';
 
 import '../../provider/provider.dart';
 import '../../utils/app_colors.dart';

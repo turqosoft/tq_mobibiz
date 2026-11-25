@@ -2,10 +2,10 @@
 // material_request.dart
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:sales_ordering_app/provider/provider.dart';
-import 'package:sales_ordering_app/utils/app_colors.dart';
-import 'package:sales_ordering_app/view/material_request/MaterialRequestScreen.dart';
-import 'package:sales_ordering_app/view/material_request/material_request_status.dart';
+import 'package:mobibiz/provider/provider.dart';
+import 'package:mobibiz/utils/app_colors.dart';
+import 'package:mobibiz/view/material_request/MaterialRequestScreen.dart';
+import 'package:mobibiz/view/material_request/material_request_status.dart';
 
 class MaterialRequest extends StatelessWidget {
   @override

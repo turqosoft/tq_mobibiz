@@ -1,7 +1,7 @@
 // ignore_for_file: unused_field, unused_element
 
 import 'package:flutter/material.dart';
-import 'package:sales_ordering_app/utils/common/common_widgets.dart';
+import 'package:mobibiz/utils/common/common_widgets.dart';
 
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({Key? key}) : super(key: key);

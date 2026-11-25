@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:sales_ordering_app/view/PickItems/qr_scanner_page.dart';
+import 'package:mobibiz/view/PickItems/qr_scanner_page.dart';
 
 import '../../provider/provider.dart';
 import '../../utils/app_colors.dart';

@@ -19,43 +19,6 @@ class ItemListResponse {
   }
 }
 
-// class ItemData {
-//   String? itemCode;
-//   String? itemName;
-//   double? valuationRate;
-//   String? image;
-//   String? brand;
-//   String? itemGroup;
-//
-//   ItemData({
-//     this.itemCode,
-//     this.itemName,
-//     this.valuationRate,
-//     this.image,
-//     this.brand,
-//     this.itemGroup,
-//   });
-//
-//   ItemData.fromJson(Map<String, dynamic> json) {
-//     itemCode = json['item_code'];
-//     itemName = json['item_name'];
-//     valuationRate = json['valuation_rate'];
-//     image = json['image'];
-//     brand = json['brand'];
-//     itemGroup = json['item_group'];
-//   }
-//
-//   Map<String, dynamic> toJson() {
-//     return {
-//       'item_code': itemCode,
-//       'item_name': itemName,
-//       'valuation_rate': valuationRate,
-//       'image': image,
-//       'brand': brand,
-//       'item_group': itemGroup,
-//     };
-//   }
-// }
 class ItemData {
   String? itemCode;
   String? itemName;
@@ -112,6 +75,15 @@ class ItemData {
       'product_brochure': productBrochure, // add this
 
     };
+  }
+  ItemData copyWith({double? actualQty, double? reservedQty}) {
+    return ItemData(
+      itemCode: itemCode,
+      itemName: itemName,
+      normalizedItemCode: normalizedItemCode,
+      actualQty: actualQty ?? this.actualQty,
+      reservedQty: reservedQty ?? this.reservedQty,
+    );
   }
 }
 

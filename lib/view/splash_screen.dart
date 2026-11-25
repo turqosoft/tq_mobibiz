@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:sales_ordering_app/provider/provider.dart';
-import 'package:sales_ordering_app/utils/sharedpreference.dart';
-import 'package:sales_ordering_app/view/home/home.dart';
+import 'package:mobibiz/provider/provider.dart';
+import 'package:mobibiz/utils/sharedpreference.dart';
+import 'package:mobibiz/view/home/home.dart';
 import 'dart:async';
 import 'package:provider/provider.dart';
 
-import 'package:sales_ordering_app/view/login.dart';
+import 'package:mobibiz/view/login.dart';
 
 // ignore: use_key_in_widget_constructors
 class SplashScreen extends StatefulWidget {

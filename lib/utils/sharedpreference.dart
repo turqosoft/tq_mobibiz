@@ -1,5 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'common/tracker_policy.dart';
 
 class SharedPrefService {
   static const String _keyEmail = 'email';
@@ -10,10 +14,59 @@ class SharedPrefService {
   static const String _keyPrinterAddress = 'printer_address';
   static const String _keyPrinterName = "printer_name";
   static const String _defaultWarehouseKey = 'default_warehouse';
+  static const String _showStockQtyKey = 'show_stock_qty';
+  static const String _locationTrackingKey = 'location_tracking_enabled';
+  // static const _kTrackerMandatory = 'executive_tracker_mandatory';
+  static const _kTrackerPolicy = 'executive_tracker_policy';
 
 
+  Future<void> clearSession() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_keyEmail);
+    await prefs.remove(_keyPassword);
+    // Cookies key — reuse whatever key you already use in saveCookies().
+    // If saveCookies uses a different constant, remove that key here instead.
+    await prefs.remove('cookies');
+  }
+  Future<void> setShowStockQty(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_showStockQtyKey, value);
+  }
+  Future<bool> getLocationTrackingEnabled() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_locationTrackingKey) ?? false;
+  }
+  // Future<void> setExecutiveTrackerMandatory(bool v) async {
+  //   final p = await SharedPreferences.getInstance();
+  //   await p.setBool(_kTrackerMandatory, v);
+  // }
+  Future<void> setTrackerPolicy(TrackerPolicy p) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kTrackerPolicy, jsonEncode(p.toJson()));
+  }
 
-
+  Future<TrackerPolicy> getTrackerPolicy() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_kTrackerPolicy);
+    if (raw == null) return TrackerPolicy.none;
+    try {
+      return TrackerPolicy.fromJson(jsonDecode(raw));
+    } catch (_) {
+      return TrackerPolicy.none;
+    }
+  }
+  // Future<bool> getExecutiveTrackerMandatory() async {
+  //   final p = await SharedPreferences.getInstance();
+  //   return p.getBool(_kTrackerMandatory) ?? false;
+  // }
+  Future<void> setLocationTrackingEnabled(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_locationTrackingKey, value);
+  }
+  Future<bool> getShowStockQty() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_showStockQtyKey) ?? true; // default ON
+  }
   Future<void> saveLoginDetails(
       String email, String password, String domain) async {
     final prefs = await SharedPreferences.getInstance();
