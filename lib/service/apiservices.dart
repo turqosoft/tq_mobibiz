@@ -51,6 +51,7 @@ import 'package:http_parser/http_parser.dart';
 import 'package:mobibiz/model/material_demand_model.dart';
 
 import '../model/create_quotation_response.dart';
+import '../model/geofence_model.dart';
 import '../model/get_quotation_response.dart';
 import '../model/pos_invoice_model.dart';
 import '../utils/common/session_manager.dart';
@@ -142,7 +143,8 @@ class ApiService {
         final loginModel = LoginModel.fromJson(response.data);
 
         await _sharedPrefService.saveEmailId(username);
-
+        await _sharedPrefService.clearEmployeeId();
+        await _fetchAndSaveEmployeeId(username);
         // Save the full name
         await _sharedPrefService.saveFullName(loginModel.fullName ?? '');
 
@@ -193,7 +195,7 @@ class ApiService {
 
       if (response.statusCode == 200) {
         await _sharedPrefService.clearLoginDetails();
-        //   apiErrorHandler.logout(context);
+        await _sharedPrefService.clearEmployeeId(); // 👈
       } else if (response.statusCode == 401) {
         debugPrint('Unauthorized: Incorrect username, password, or domain.');
         throw Exception(
@@ -636,6 +638,95 @@ class ApiService {
     return false; // ❌ Not an employee
   }
 
+  // Future<CheckInCheckOut?> checkinOrCheckout(
+  //     String logType,
+  //     String time,
+  //     String longitude,
+  //     String latitude,
+  //     String city,
+  //     String state,
+  //     String area,
+  //     String customer,
+  //     String remarks,// 👈 add this
+  //     context) async {
+  //
+  //   String? loggedInUser = await getLoggedInUserIdentifier(); // 👈 get email/user_id
+  //   String deviceId = await getDeviceId();
+  //
+  //   if (loggedInUser == null) {
+  //     throw Exception("Unable to get logged-in user identifier");
+  //   }
+  //
+  //   // ✅ Fetch employee ID using the user_id from ERPNext
+  //   final employeeResponse = await _dio.get(
+  //     '/resource/Employee',
+  //     queryParameters: {
+  //       'filters': '[["user_id", "=", "$loggedInUser"]]',
+  //       'fields': '["name"]'
+  //     },
+  //     options: Options(
+  //       headers: {
+  //         'Content-Type': 'application/json',
+  //         'Cookie': await _sharedPrefService.getCookies(),
+  //       },
+  //     ),
+  //   );
+  //
+  //   if (employeeResponse.statusCode != 200 ||
+  //       employeeResponse.data['data'] == null ||
+  //       employeeResponse.data['data'].isEmpty) {
+  //     throw Exception("Employee not found for logged-in user $loggedInUser");
+  //   }
+  //
+  //   String employeeId = employeeResponse.data['data'][0]['name'];
+  //
+  //   const url = '/resource/Employee Checkin';
+  //   debugPrint(
+  //     // "EmployeeId:$employeeId logType:$logType time:$time longitude:$longitude latitude:$latitude city:$city state:$state area:$area deviceId:$deviceId");
+  //       "EmployeeId:$employeeId logType:$logType customer:$customer time:$time longitude:$longitude latitude:$latitude city:$city state:$state area:$area deviceId:$deviceId");
+  //
+  //   try {
+  //     final cookies = await _sharedPrefService.getCookies();
+  //
+  //     final response = await _dio.post(
+  //       url,
+  //       data: {
+  //         "employee": employeeId,
+  //         "log_type": logType,
+  //         "time": time,
+  //         "longitude": longitude,
+  //         "latitude": latitude,
+  //         "city": city,
+  //         "state": state,
+  //         "area": area,
+  //         "device_id": deviceId,
+  //         "customer": customer,
+  //         "remarks": remarks,
+  //       },
+  //       options: Options(
+  //         headers: {
+  //           'Content-Type': 'application/json',
+  //           'Cookie': cookies,
+  //         },
+  //         validateStatus: (status) => status! < 500,
+  //       ),
+  //     );
+  //
+  //     debugPrint('Response  status: ${response.statusCode}');
+  //     debugPrint('Response data: ${response.data}');
+  //
+  //     if (response.statusCode == 200) {
+  //       return CheckInCheckOut.fromJson(response.data);
+  //     } else {
+  //       apiErrorHandler.handleHttpError(context, response);
+  //     }
+  //   } catch (e) {
+  //     debugPrint('Exception: $e');
+  //     throw Exception('Failed to fetch data');
+  //   }
+  //
+  //   return null;
+  // }
   Future<CheckInCheckOut?> checkinOrCheckout(
       String logType,
       String time,
@@ -645,42 +736,20 @@ class ApiService {
       String state,
       String area,
       String customer,
-      String remarks,// 👈 add this
-      context) async {
-
-    String? loggedInUser = await getLoggedInUserIdentifier(); // 👈 get email/user_id
+      String remarks,
+      context, {
+        String? selfiePath,
+      }) async {
     String deviceId = await getDeviceId();
+    String? failureMessage;
 
-    if (loggedInUser == null) {
-      throw Exception("Unable to get logged-in user identifier");
+    final String? employeeId = await _sharedPrefService.getEmployeeId();
+    if (employeeId == null || employeeId.isEmpty) {
+      throw Exception("Employee not found. Please login again.");
     }
-
-    // ✅ Fetch employee ID using the user_id from ERPNext
-    final employeeResponse = await _dio.get(
-      '/resource/Employee',
-      queryParameters: {
-        'filters': '[["user_id", "=", "$loggedInUser"]]',
-        'fields': '["name"]'
-      },
-      options: Options(
-        headers: {
-          'Content-Type': 'application/json',
-          'Cookie': await _sharedPrefService.getCookies(),
-        },
-      ),
-    );
-
-    if (employeeResponse.statusCode != 200 ||
-        employeeResponse.data['data'] == null ||
-        employeeResponse.data['data'].isEmpty) {
-      throw Exception("Employee not found for logged-in user $loggedInUser");
-    }
-
-    String employeeId = employeeResponse.data['data'][0]['name'];
 
     const url = '/resource/Employee Checkin';
     debugPrint(
-        // "EmployeeId:$employeeId logType:$logType time:$time longitude:$longitude latitude:$latitude city:$city state:$state area:$area deviceId:$deviceId");
         "EmployeeId:$employeeId logType:$logType customer:$customer time:$time longitude:$longitude latitude:$latitude city:$city state:$state area:$area deviceId:$deviceId");
 
     try {
@@ -714,18 +783,36 @@ class ApiService {
       debugPrint('Response data: ${response.data}');
 
       if (response.statusCode == 200) {
+        // attach the selfie to the new Employee Checkin
+        final docname = response.data['data']?['name']?.toString();
+        if (selfiePath != null && docname != null) {
+          await _uploadCheckinSelfie(docname, selfiePath, logType);
+        }
         return CheckInCheckOut.fromJson(response.data);
+      }
+
+      debugPrint('Server messages: ${response.data['_server_messages']}');
+
+      if (response.statusCode == 401) {
+        // Only an expired session goes to the existing handler. It throws for 401,
+        // so catch that here to keep it from replacing the message below.
+        try {
+          apiErrorHandler.handleHttpError(context, response);
+        } catch (e) {
+          debugPrint('Auth error: $e');
+        }
+        failureMessage = 'Your session has expired. Please log in again.';
       } else {
-        apiErrorHandler.handleHttpError(context, response);
+        // everything else is shown inside the dialog
+        failureMessage = _serverMessage(response.data);
       }
     } catch (e) {
       debugPrint('Exception: $e');
       throw Exception('Failed to fetch data');
     }
 
-    return null;
+    throw Exception(failureMessage ?? 'Check-in failed. Please try again.');
   }
-
   Future<List<customer.Data>> fetchCustomers(BuildContext context) async {
     // Fetch customers with latitude and longitude fields
     const url =
@@ -858,8 +945,88 @@ class ApiService {
       return null;
     }
   }
+  static const _verifyFaceUrl = '/method/tq_erphr.mobile_api.verify_employee_face';
+  static const _geofencingUrl = '/method/tq_erphr.mobile_api.get_employee_geofencing';
+  Future<bool> isFaceRecognitionEnabled() async {
+    final response = await _dio.get(
+      '/method/frappe.client.get_single_value',
+      queryParameters: {
+        'doctype': 'HR Settings',
+        'field': 'tq_enable_face_recognition_for_checkin',
+      },
+      options: await _cookieOptions(),
+    );
+    if (response.statusCode != 200) {
+      throw Exception('Failed to read face recognition setting');
+    }
+    final v = response.data['message'];
+    return v == 1 || v == true || v == '1';
+  }
+
+  Future<EmployeeGeofencing> getEmployeeGeofencing() async {
+    final response = await _dio.get(_geofencingUrl, options: await _cookieOptions());
+    debugPrint("Geofencing response: ${response.statusCode} ${response.data}");
+    if (response.statusCode == 200) {
+      return EmployeeGeofencing.fromJson(Map<String, dynamic>.from(response.data));
+    }
+    throw Exception('Failed to load geofencing');
+  }
 
 
+
+  Future<Map<String, dynamic>> verifyEmployeeFace(String selfiePath) async {
+    final form = FormData.fromMap({
+      'selfie': await MultipartFile.fromFile(selfiePath, filename: 'selfie.jpg'),
+    });
+
+    final response = await _dio.post(
+      _verifyFaceUrl,
+      data: form,
+      options: await _cookieOptions(),
+    );
+    debugPrint("Face verify: ${response.statusCode} ${response.data}");
+
+    if (response.statusCode == 200) {
+      return Map<String, dynamic>.from(response.data['message']);
+    }
+    throw Exception('Face verification failed (${response.statusCode})');
+  }
+
+  /// Stores the selfie in the face_selfie field of the Employee Checkin.
+  /// Never throws: the checkin already exists on the server at this point.
+  Future<void> _uploadCheckinSelfie(
+      String docname, String selfiePath, String logType) async {
+    for (int attempt = 1; attempt <= 2; attempt++) {
+      try {
+        final form = FormData.fromMap({
+          'doctype': 'Employee Checkin',
+          'docname': docname,
+          'fieldname': 'face_selfie',
+          'is_private': '1',
+          'folder': 'Home/Attachments',
+          'file': await MultipartFile.fromFile(
+            selfiePath,
+            filename: '${logType.toLowerCase()}_selfie_$docname.jpg',
+          ),
+        });
+
+        final response = await _dio.post(
+          '/method/upload_file',
+          data: form,
+          options: await _cookieOptions(),
+        );
+        debugPrint("📎 Selfie upload (attempt $attempt): ${response.statusCode} ${response.data}");
+        if (response.statusCode == 200) return;
+      } catch (e) {
+        debugPrint("📎 Selfie upload error (attempt $attempt): $e");
+      }
+    }
+    debugPrint("📎 Selfie could not be attached to $docname");
+  }
+  Future<Options> _cookieOptions() async => Options(
+    headers: {'Cookie': await _sharedPrefService.getCookies()},
+    validateStatus: (s) => s != null && s < 500,
+  );
   //user details
   Future<UserDetails?> userDetails(String email, context) async {
     final url =
@@ -4242,7 +4409,23 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
 
     return msg;
   }
-
+  String _serverMessage(dynamic data) {
+    try {
+      if (data is Map) {
+        final raw = data['_server_messages'];
+        if (raw is String && raw.isNotEmpty) {
+          // Frappe double-encodes: a JSON list of JSON strings
+          final texts = (jsonDecode(raw) as List)
+              .map((e) =>
+          ((e is String ? jsonDecode(e) : e) as Map)['message']?.toString() ?? '')
+              .where((m) => m.isNotEmpty)
+              .toList();
+          if (texts.isNotEmpty) return formatErpError(texts.join(' '));
+        }
+      }
+    } catch (_) {}
+    return 'Check-in failed. Please try again.';
+  }
   Future<Map<String, dynamic>> updatePickedQty(
       BuildContext context,
       String pickListName,
@@ -10373,6 +10556,41 @@ Future<String?> fetchItemNameLocal(BuildContext context, String itemCode) async 
     } catch (e) {
       debugPrint("getEmployeeNameByUserId Error: $e");
       return null;
+    }
+  }
+  /// Saves the Employee linked to the user who just logged in.
+  /// Never throws: login must still work for users with no Employee record.
+  Future<void> _fetchAndSaveEmployeeId(String fallbackUser) async {
+    try {
+      final options = Options(
+        headers: {'Cookie': await _sharedPrefService.getCookies()},
+      );
+
+      // The real user id of the session (the login field might be a username or phone number)
+      String userId = fallbackUser;
+      final who = await _dio.get('/method/frappe.auth.get_logged_user', options: options);
+      if (who.statusCode == 200 && who.data['message'] != null) {
+        userId = who.data['message'].toString();
+      }
+
+      final response = await _dio.get(
+        '/resource/Employee',
+        queryParameters: {
+          'fields': '["name"]',
+          'filters': jsonEncode([["Employee", "user_id", "=", userId]]),
+          'limit_page_length': 1,
+        },
+        options: options,
+      );
+
+      final data = response.data['data'];
+      if (response.statusCode == 200 && data is List && data.isNotEmpty) {
+        await _sharedPrefService.saveEmployeeId(data.first['name'].toString());
+      } else {
+        debugPrint('No Employee record linked to $userId');
+      }
+    } catch (e) {
+      debugPrint('Could not save employee id: $e');
     }
   }
   // Future<List<Map<String, dynamic>>> fetchMaintenanceScheduleTaskList({

@@ -192,7 +192,10 @@ class SharedPrefService {
     return prefs.getString('employee_Id');
   }
 
-
+  Future<void> clearEmployeeId() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('employee_id'); // use the exact key your getEmployeeId() reads
+  }
   // Save both printer name & address
   Future<void> savePrinter(String name, String address) async {
     final prefs = await SharedPreferences.getInstance();

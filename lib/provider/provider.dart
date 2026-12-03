@@ -44,6 +44,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../database/database_helper.dart';
 import '../model/create_quotation_response.dart';
+import '../model/geofence_model.dart';
 import '../model/get_quotation_response.dart';
 import '../model/payment_entry.dart';
 import '../model/pos_invoice_model.dart';
@@ -5016,20 +5017,53 @@ void clearSearchResults() {
 
   bool get isCheckedIn => _isCheckedIn;
 
+  // Future<void> checkinOrCheckout(String time, String longitude, String latitude,
+  //     String city, String state, String area, String customer,String remarks, context) async {
+  //   _isLoading = true;
+  //   _errorMessage = null;
+  //   notifyListeners();
+  //
+  //   try {
+  //     final logType = _isCheckedIn ? "OUT" : "IN";
+  //     _checkInCheckOut = await _apiService!.checkinOrCheckout(
+  //         logType, time, longitude, latitude, city, state, area, customer,remarks, context);
+  //     await initializeCheckinStatus();
+  //     _isCheckedIn = !_isCheckedIn;
+  //   } catch (e) {
+  //     _errorMessage = e.toString();
+  //   } finally {
+  //     _isLoading = false;
+  //     notifyListeners();
+  //   }
+  // }
+  Future<bool> isFaceRecognitionEnabled() => _apiService!.isFaceRecognitionEnabled();
+  Future<EmployeeGeofencing> fetchEmployeeGeofencing() => _apiService!.getEmployeeGeofencing();
+  Future<Map<String, dynamic>> verifyEmployeeFace(String path) => _apiService!.verifyEmployeeFace(path);
+
   Future<void> checkinOrCheckout(String time, String longitude, String latitude,
-      String city, String state, String area, String customer,String remarks, context) async {
+      String city, String state, String area, String customer, String remarks, context,
+      {String? selfiePath}) async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
       final logType = _isCheckedIn ? "OUT" : "IN";
-      _checkInCheckOut = await _apiService!.checkinOrCheckout(
-          logType, time, longitude, latitude, city, state, area, customer,remarks, context);
+      final result = await _apiService!.checkinOrCheckout(
+          logType, time, longitude, latitude, city, state, area, customer, remarks, context,
+          selfiePath: selfiePath);
+
+      // 👇 null means the server rejected it (the API service already showed the error)
+      if (result == null) {
+        _errorMessage = 'Check-in failed. Please try again.';
+        return; // the finally block below still runs
+      }
+
+      _checkInCheckOut = result;
       await initializeCheckinStatus();
       _isCheckedIn = !_isCheckedIn;
     } catch (e) {
-      _errorMessage = e.toString();
+      _errorMessage = e.toString().replaceFirst('Exception: ', '');
     } finally {
       _isLoading = false;
       notifyListeners();

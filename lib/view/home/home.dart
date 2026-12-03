@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
+import 'dart:math' as math;
 import 'package:http/http.dart' as http;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -29,6 +31,7 @@ import 'package:mobibiz/view/stock_updates/StockReconciliationScreen.dart';
 import 'package:mobibiz/view/supplier_pricing/SupplierPricing.dart';
 import 'package:mobibiz/model/customer_list_model.dart' as customer;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../model/geofence_model.dart';
 import '../../model/home_tile_response.dart';
 import '../Appointments/appointments_screen.dart';
 import '../PickItems/pickScreen.dart';
@@ -42,6 +45,8 @@ import '../projects/project_list_screen.dart';
 import '../sales_manager/SalesManagerScreen.dart';
 import '../sales_quotation/SalesQuotation.dart';
 import '../task/task_screen.dart';
+import 'anti_spoof_service.dart';
+import 'face_capture_screen.dart';
 
 
 class HomeScreen extends StatefulWidget {
@@ -1366,7 +1371,12 @@ class _CustomDialogState extends State<CustomDialog> {
   bool _isFetchingData = true; // 👈 new flag
   customer.Data? _selectedCustomer;
   List<customer.Data> _nearbyCustomers = [];
+  static const double _spoofThreshold = 0.7; // same value as the first app
 
+  EmployeeGeofencing? _geofencing;
+  bool _geofenceLoadFailed = false;
+  bool _securityLoaded = false;
+  bool _faceRequired = true;
   @override
   void initState() {
     super.initState();
@@ -1406,7 +1416,177 @@ class _CustomDialogState extends State<CustomDialog> {
     });
   }
 
+  // void _showCheckinError(String message) {
+  //   if (!mounted) return;
+  //   ScaffoldMessenger.of(context).showSnackBar(
+  //     SnackBar(content: Text(message), backgroundColor: Colors.red),
+  //   );
+  // }
+  String? _dialogError;
 
+  void _showCheckinError(String message) {
+    if (!mounted) return;
+    setState(() => _dialogError = message);
+  }
+  Future<void> _deleteFile(String? path) async {
+    if (path == null) return;
+    try {
+      await File(path).delete();
+    } catch (_) {}
+  }
+
+  double _distanceMeters(double lat1, double lon1, double lat2, double lon2) {
+    const r = 6371000.0;
+    double rad(double d) => d * math.pi / 180;
+    final dLat = rad(lat2 - lat1);
+    final dLon = rad(lon2 - lon1);
+    final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
+        math.cos(rad(lat1)) * math.cos(rad(lat2)) *
+            math.sin(dLon / 2) * math.sin(dLon / 2);
+    return 2 * r * math.asin(math.sqrt(a));
+  }
+
+  /// null = inside an allowed fence, otherwise the message to show
+  String? _geofenceError(EmployeeGeofencing g) {
+    double? bestOverrun;
+    String bestName = '';
+    for (final f in g.enabledGeofences) {
+      final d = _distanceMeters(latitude, longitude, f.latitude, f.longitude);
+      if (d <= f.radiusMeters) return null;
+      final over = d - f.radiusMeters;
+      if (bestOverrun == null || over < bestOverrun) {
+        bestOverrun = over;
+        bestName = f.employeeGroup;
+      }
+    }
+    return 'You are outside the allowed area (about ${bestOverrun!.round()} m away from $bestName). Move closer and try again.';
+  }
+  Future<void> _ensureSecurityConfigLoaded() async {
+    if (_securityLoaded) return;
+    final provider = Provider.of<SalesOrderProvider>(context, listen: false);
+
+    // If the HR Settings switch can't be read, keep face verification ON
+    try {
+      _faceRequired = await provider.isFaceRecognitionEnabled();
+    } catch (e) {
+      _faceRequired = true;
+    }
+
+    try {
+      _geofencing = await Provider.of<SalesOrderProvider>(context, listen: false)
+          .fetchEmployeeGeofencing();
+      _geofenceLoadFailed = false;
+      _securityLoaded = true;
+    } catch (e) {
+      debugPrint('Geofence load error: $e');
+      _geofenceLoadFailed = true; // fail closed
+    } catch (e) {
+      debugPrint('Geofence load error: $e');
+      _geofenceLoadFailed = true; // fail closed
+    }
+  }
+  Future<_PreCheck> _preChecks() async {
+    setState(() {
+      _isLoading = true;
+      _loadingText = 'Checking...';
+    });
+
+    try {
+      await _ensureSecurityConfigLoaded();
+      if (!mounted) return const _PreCheck(false);
+
+      if (_geofenceLoadFailed) {
+        _showCheckinError('Could not verify your allowed area. Check your connection and try again.');
+        return const _PreCheck(false);
+      }
+
+// 1. Geofence
+      final g = _geofencing;
+      if (g != null && g.isRestricted) {
+        if (latitude == 0.0 && longitude == 0.0) {
+          _showCheckinError('Location not available yet. Please wait and try again.');
+          return const _PreCheck(false);
+        }
+        final error = _geofenceError(g);
+        if (error != null) {
+          _showCheckinError(error);
+          return const _PreCheck(false);
+        }
+      }
+
+      // 2. Face
+      if (!_faceRequired) return const _PreCheck(true);
+      final selfiePath = await _captureAndVerifyFace();
+      if (selfiePath == null) return const _PreCheck(false);
+      return _PreCheck(true, selfiePath);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _loadingText = '';
+        });
+      }
+    }
+  }
+
+  /// Returns the selfie path if the face passed anti-spoofing and matched.
+  Future<String?> _captureAndVerifyFace() async {
+    final selfiePath = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => const FaceCaptureScreen(),
+      ),
+    );
+
+    if (selfiePath == null) return null; // cancelled or failed
+    if (!mounted) {
+      await _deleteFile(selfiePath);
+      return null;
+    }
+
+    setState(() => _loadingText = 'Verifying face...');
+
+    bool matched = false;
+    try {
+      double? realScore;
+      try {
+        realScore = await AntiSpoofService.instance.realScore(selfiePath);
+      } catch (e) {
+        debugPrint('Anti-spoof error: $e');
+        _showCheckinError('Face check is unavailable. Please try again.');
+        return null; // fail closed
+      }
+      debugPrint('Anti-spoof real score: $realScore');
+
+      if (realScore == null) {
+        _showCheckinError('Could not detect a single clear face. Please try again.');
+        return null;
+      }
+      if (realScore < _spoofThreshold) {
+        _showCheckinError('Live face not detected. Use your own face in good light, without a screen or photo.');
+        return null;
+      }
+
+      final provider = Provider.of<SalesOrderProvider>(context, listen: false);
+      final result = await provider.verifyEmployeeFace(selfiePath);
+      if (result['matched'] == true) {
+        matched = true;
+        return selfiePath; // kept for the attachment upload
+      }
+
+      final status = result['status']?.toString() ?? '';
+      _showCheckinError(status == 'No Profile'
+          ? 'No face profile enrolled. Please contact your administrator.'
+          : (result['message']?.toString() ?? 'Face verification failed'));
+      return null;
+    } catch (e) {
+      debugPrint('Face verify error: $e');
+      _showCheckinError('Could not verify face. Check your connection and try again.');
+      return null;
+    } finally {
+      if (!matched) await _deleteFile(selfiePath);
+    }
+  }
   Future<void> _getCurrentLocation() async {
     try {
       // Check permissions first
@@ -1620,16 +1800,37 @@ class _CustomDialogState extends State<CustomDialog> {
                         child: Lottie.asset('assets/images/checkin.json'),
                       ),
                     ),
-                    if (provider.isLoading)
-                      const Center(child: CircularProgressIndicator())
-                    else if (provider.errorMessage != null)
+                    if (_dialogError != null)
+                      Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.red.withOpacity(0.08),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.red.withOpacity(0.3)),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Icon(Icons.error_outline, color: Colors.red, size: 20),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _dialogError!,
+                                style: const TextStyle(color: Colors.red, fontSize: 14),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (provider.errorMessage != null)
                       Text(
                         "Error: ${provider.errorMessage!}",
                         style: const TextStyle(color: Colors.red),
                       )
                     else
-
-                    const SizedBox(height: 12),
+                      const SizedBox(height: 12),
                     const Text(
                       "Remarks:",
                       style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
@@ -1688,39 +1889,39 @@ class _CustomDialogState extends State<CustomDialog> {
                       ],
                     ),
                     const SizedBox(height: 10),
-                    if (city.isNotEmpty)
-                      Row(
-                        children: [
-                          const Text("City: ",
-                              style: TextStyle(
-                                  fontWeight: FontWeight.bold, fontSize: 18)),
-                          Flexible(
-                              child: Text(city,
-                                  style: const TextStyle(fontSize: 18))),
-                        ],
-                      ),
-                    if (state.isNotEmpty)
-                      Row(
-                        children: [
-                          const Text("State: ",
-                              style: TextStyle(
-                                  fontWeight: FontWeight.bold, fontSize: 18)),
-                          Flexible(
-                              child: Text(state,
-                                  style: const TextStyle(fontSize: 18))),
-                        ],
-                      ),
-                    if (area.isNotEmpty)
-                      Row(
-                        children: [
-                          const Text("Area: ",
-                              style: TextStyle(
-                                  fontWeight: FontWeight.bold, fontSize: 18)),
-                          Flexible(
-                              child: Text(area,
-                                  style: const TextStyle(fontSize: 18))),
-                        ],
-                      ),
+                    // if (city.isNotEmpty)
+                    //   Row(
+                    //     children: [
+                    //       const Text("City: ",
+                    //           style: TextStyle(
+                    //               fontWeight: FontWeight.bold, fontSize: 18)),
+                    //       Flexible(
+                    //           child: Text(city,
+                    //               style: const TextStyle(fontSize: 18))),
+                    //     ],
+                    //   ),
+                    // if (state.isNotEmpty)
+                    //   Row(
+                    //     children: [
+                    //       const Text("State: ",
+                    //           style: TextStyle(
+                    //               fontWeight: FontWeight.bold, fontSize: 18)),
+                    //       Flexible(
+                    //           child: Text(state,
+                    //               style: const TextStyle(fontSize: 18))),
+                    //     ],
+                    //   ),
+                    // if (area.isNotEmpty)
+                    //   Row(
+                    //     children: [
+                    //       const Text("Area: ",
+                    //           style: TextStyle(
+                    //               fontWeight: FontWeight.bold, fontSize: 18)),
+                    //       Flexible(
+                    //           child: Text(area,
+                    //               style: const TextStyle(fontSize: 18))),
+                    //     ],
+                    //   ),
                   ],
                 ),
                 if (_isLoading)
@@ -1774,6 +1975,51 @@ class _CustomDialogState extends State<CustomDialog> {
   }
 
 
+  // Future<void> _handleCheckInOut(
+  //     BuildContext context,
+  //     SalesOrderProvider provider,
+  //     bool isCheckedIn,
+  //     ) async {
+  //   setState(() {
+  //     _isLoading = true;
+  //     _loadingText = isCheckedIn ? "Checking out..." : "Checking in...";
+  //   });
+  //
+  //   // ✅ Don't re-fetch location if we already have it
+  //   if (latitude == 0.0 || longitude == 0.0) {
+  //     await _getCurrentLocation();
+  //   }
+  //
+  //   if (latitude == 0.0 || longitude == 0.0) {
+  //     _showSnack('Unable to get location. Please try again.');
+  //     _stopLoading();
+  //     return;
+  //   }
+  //
+  //   // ✅ Use cached place name if available, or use "Unknown" temporarily
+  //   final checkInCity = city.isEmpty ? 'Fetching...' : city;
+  //   final checkInState = state.isEmpty ? 'Fetching...' : state;
+  //   final checkInArea = area.isEmpty ? 'Fetching...' : area;
+  //
+  //   await provider.checkinOrCheckout(
+  //     widget.formattedDateTime,
+  //     longitude.toString(),
+  //     latitude.toString(),
+  //     checkInCity,
+  //     checkInState,
+  //     checkInArea,
+  //     _selectedCustomer?.name ?? "",
+  //     _remarkController.text.trim(),
+  //     context,
+  //   );
+  //
+  //   _stopLoading();
+  //
+  //   if (mounted) {
+  //     Navigator.of(context).pop();
+  //     await widget.onCheckIn();
+  //   }
+  // }
   Future<void> _handleCheckInOut(
       BuildContext context,
       SalesOrderProvider provider,
@@ -1790,27 +2036,55 @@ class _CustomDialogState extends State<CustomDialog> {
     }
 
     if (latitude == 0.0 || longitude == 0.0) {
-      _showSnack('Unable to get location. Please try again.');
+      _showCheckinError('Unable to get location. Please try again.'); // 👈 was _showSnack
       _stopLoading();
       return;
     }
+
+    // 👇 NEW: geofence + face checks (they need the location fetched above)
+    final pre = await _preChecks();
+    if (!pre.ok) return; // _preChecks already showed the reason and reset the loading state
+    if (!mounted) {
+      await _deleteFile(pre.selfiePath);
+      return;
+    }
+
+    setState(() {
+      _dialogError = null; // 👈 clear the previous error on every attempt
+      _isLoading = true;
+      _loadingText = isCheckedIn ? "Checking out..." : "Checking in...";
+    });
+
+
 
     // ✅ Use cached place name if available, or use "Unknown" temporarily
     final checkInCity = city.isEmpty ? 'Fetching...' : city;
     final checkInState = state.isEmpty ? 'Fetching...' : state;
     final checkInArea = area.isEmpty ? 'Fetching...' : area;
 
-    await provider.checkinOrCheckout(
-      widget.formattedDateTime,
-      longitude.toString(),
-      latitude.toString(),
-      checkInCity,
-      checkInState,
-      checkInArea,
-      _selectedCustomer?.name ?? "",
-      _remarkController.text.trim(),
-      context,
-    );
+    try {
+      await provider.checkinOrCheckout(
+        widget.formattedDateTime,
+        longitude.toString(),
+        latitude.toString(),
+        checkInCity,
+        checkInState,
+        checkInArea,
+        _selectedCustomer?.name ?? "",
+        _remarkController.text.trim(),
+        context,
+        selfiePath: pre.selfiePath, // 👈 NEW
+      );
+    } finally {
+      await _deleteFile(pre.selfiePath); // 👈 NEW: always remove the local selfie
+    }
+
+    // 👇 NEW: the provider stores errors instead of throwing, so stay on the
+    // dialog and show the reason if the server rejected the check-in
+    if (provider.errorMessage != null) {
+      _stopLoading();
+      return;
+    }
 
     _stopLoading();
 
@@ -2027,4 +2301,10 @@ class _FooterTab extends StatelessWidget {
       ),
     );
   }
+}
+
+class _PreCheck {
+  final bool ok;
+  final String? selfiePath;
+  const _PreCheck(this.ok, [this.selfiePath]);
 }
